@@ -144,6 +144,24 @@ function rankVals(logs, META, at) {
   const f = R => ({ it: Math.round(R.tIppo / 60), is: R.nStep, kt: Math.round(R.tKq / 60), kn: R.nKq });
   return { d7: f(summarize(logs, META, at - 7 * 864e5, at)), all: f(summarize(logs, META, 0, at)) };
 }
+// 12/01 学生が開くたびに順位を新しくする＝学生が自分の合計を ippo/sum/<uid> に書く（名前・メールは入れない）
+// all＝これまで全部・d＝日ごと（今日を入れて8日分・値のある日だけ）。時間は秒・数は個。7日は読む側が今日から数え直す
+function sumVals(logs, META, now) {
+  now = now || Date.now();
+  const f = R => ({ it: Math.round(R.tIppo || 0), is: R.nStep || 0, kt: Math.round(R.tKq || 0), kn: R.nKq || 0 });
+  const d = {};
+  dayList(8, now).forEach(k => { const t0 = new Date(k + 'T00:00:00').getTime(), v = f(summarize(logs, META, t0, t0 + 864e5)); if (v.it || v.is || v.kt || v.kn) d[k] = v; });
+  return { at: now, all: f(summarize(logs, META, 0, now + 1)), d };
+}
+// sum 1人分から、期間（d7＝今日を入れて7日・all）の値を出す。時間は分に丸める（rankOf・distSvg に渡す形）
+function sumPick(s, per, now) {
+  const o = { it: 0, is: 0, kt: 0, kn: 0 };
+  if (!s) return o;
+  if (per === 'all') Object.keys(o).forEach(k => { o[k] = +((s.all || {})[k]) || 0; });
+  else { const ds = new Set(dayList(7, now || Date.now())); Object.entries(s.d || {}).forEach(([k, v]) => { if (ds.has(k)) Object.keys(o).forEach(x => { o[x] += +(v || {})[x] || 0; }); }); }
+  o.it = Math.round(o.it / 60); o.kt = Math.round(o.kt / 60);
+  return o;
+}
 const RANK_KEYS = { it: '基礎学習の時間', is: '基礎学習で答えた歩', kt: '過去問の時間', kn: '過去問で解いた問題' };
 // 自分の値 v が、ほかの人の値（自分を1つ外した配列 others）の中で何位か
 function rankOf(v, others) {

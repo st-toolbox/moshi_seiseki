@@ -166,6 +166,32 @@
       },
       "rank": {
         ".read": "auth != null && (root.child('ippo').child('members').child(auth.uid).exists() || root.child('teachers').child(auth.uid).exists())"
+      },
+      "sum": {
+        ".read": "auth != null && (root.child('ippo').child('members').child(auth.uid).exists() || root.child('teachers').child(auth.uid).exists())",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('ippo').child('members').child(auth.uid).exists()",
+          ".validate": "newData.hasChildren(['at', 'all'])",
+          "at": { ".validate": "newData.isNumber() && newData.val() <= now + 600000" },
+          "all": {
+            "it": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "is": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "kt": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "kn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "$other": { ".validate": false }
+          },
+          "d": {
+            "$day": {
+              ".validate": "$day.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)",
+              "it": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+              "is": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+              "kt": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+              "kn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        }
       }
     }
   }
