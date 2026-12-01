@@ -1,4 +1,4 @@
-// 国家試験過去問対策アプリ（2年生用）先生の画面。全体の地図・取り組み・伸び（模試の前後）・課題・参加の許可・設定。
+// 国家試験過去問対策アプリ（2年生用）先生の画面。全体（学年の様子・一覧／ます目・模試の前後の分析）・学生ごと・課題・登録した学生・設定。
 // 形は学生の画面と同じ（左の目次・上の帯）。
 // 読むのは ippo/ 全部と students・exams・responses（先生だけが読める）。学生の名前は students の name（学籍番号）で出す。
 let ME = null, META = null, STU = {}, MEM = {}, APP = {}, LOGALL = {}, ASG = {}, DRAFT = {}, CFG = {}, EXAMS = {};
@@ -12,14 +12,15 @@ auth.onAuthStateChanged(async user => {
   ME = user;
   $('#scrLogin').classList.add('hidden'); $('#scrMain').classList.remove('hidden');
   $('#who').textContent = user.email;
-  $('#tab-map').innerHTML = '<p class="mut">読み込み中…</p>';
-  try { await loadAll(); } catch (e) { $('#tab-map').innerHTML = '<p>読み込めませんでした：' + esc(e.message) + '</p>'; return; }
+  $('#tab-all').innerHTML = '<p class="mut">読み込み中…</p>';
+  try { await loadAll(); } catch (e) { $('#tab-all').innerHTML = '<p>読み込めませんでした：' + esc(e.message) + '</p>'; return; }
   // 参加者・申し込み・同意は開いた後に届く＝届いたら今のページを描き直す（11/27 運営者「登録している学生いるのに地図が空」）
-  db.ref('ippo/members').on('value', s => { MEM = s.val() || {}; renderFacts(); redraw(); });
+  db.ref('ippo/members').on('value', s => { MEM = s.val() || {}; writeRank(); renderFacts(); redraw(); });
   db.ref('ippo/apply').on('value', s => { APP = s.val() || {}; renderFacts(); if (cur() === 'mem') renderMem(); });
   db.ref('ippo/consent').on('value', s => { CONS = s.val() || {}; redraw(); });
-  db.ref('ippo/ask').on('value', s => { ASKALL = s.val() || {}; renderFacts(); if (cur() === 'map') renderMap(); });
-  db.ref('ippo/askdone').on('value', s => { ASKDONE = s.val() || {}; renderFacts(); if (cur() === 'map') renderMap(); });
+  db.ref('ippo/ask').on('value', s => { ASKALL = s.val() || {}; renderFacts(); if (cur() !== 'task' && cur() !== 'cfg') redraw(); });
+  db.ref('ippo/askdone').on('value', s => { ASKDONE = s.val() || {}; renderFacts(); if (cur() !== 'task' && cur() !== 'cfg') redraw(); });
+  loadMock();
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) location.hash = b.dataset.t; });
   window.addEventListener('hashchange', route);
   route();
@@ -40,6 +41,7 @@ async function consImg(path) {
 }
 
 async function loadAll() {
+  LOAD_AT = Date.now();
   const [idx, stu, lg, asg, dr, cfg, ex] = await Promise.all(['ippo/index', 'students', 'ippo/log', 'ippo/assign', 'ippo/draft', 'ippo/config', 'exams'].map(p => get(p).catch(() => null)));
   META = buildMeta(typeof idx === 'string' ? JSON.parse(idx) : idx);
   STU = stu || {}; LOGALL = lg || {}; ASG = asg || {}; DRAFT = dr || {}; CFG = cfg || {}; EXAMS = ex || {};
@@ -54,24 +56,39 @@ function kSubj(id, k) {
 }
 // 先生の画面に出す名前＝同意で学生が入れた名前（学籍番号）。名前は先生だけが読める所にあり、AIの下書きには渡さない（ippo2_ai_draft.py が止める）
 const nmx = uid => { const c = consOf(uid); return c && c.name ? c.name + '（' + nm(uid) + '）' : nm(uid); };
-async function reloadLogs() { LOGALL = (await get('ippo/log')) || {}; ASG = (await get('ippo/assign')) || {}; DRAFT = (await get('ippo/draft')) || {}; }
+async function reloadLogs() { const t = Date.now(); LOGALL = (await get('ippo/log')) || {}; LOAD_AT = t; ASG = (await get('ippo/assign')) || {}; DRAFT = (await get('ippo/draft')) || {}; writeRank(); }
 
-const TT = ['map', 'act', 'gain', 'task', 'mem', 'cfg'];
-const cur = () => location.hash.replace('#', '').split('/')[0] || 'map';
+// 12/01 運営者「一目で全体を把握するもの」と「1人を詳しく見るもの」の2つに＝全体・学生ごと＋課題・登録した学生・設定。
+// 古い入口（全体の地図 map・取り組み act・伸び gain）のハッシュで来たら全体へ。
+const TT = ['all', 'stu', 'task', 'mem', 'cfg'];
+const cur = () => { const t = location.hash.replace('#', '').split('/')[0]; return TT.indexOf(t) >= 0 ? t : 'all'; };
+const hashU = () => location.hash.replace('#', '').split('/')[1] || '';
 // 課題と設定は書きかけを消さないよう描き直さない
 function redraw() {
   const t = cur();
-  if (t === 'map') renderMap(); else if (t === 'gain') renderGain(); else if (t === 'mem') renderMem();
-  else if (t === 'act') { renderAct(); const u = location.hash.split('/')[1]; if (u && MEM[u]) detail(u); }
+  if (t === 'all') renderAll(); else if (t === 'stu') renderStu(); else if (t === 'mem') renderMem();
 }
 function route() {
-  const t = TT.indexOf(cur()) >= 0 ? cur() : 'map';
+  const t = cur();
+  if (location.hash && location.hash.replace('#', '').split('/')[0] !== t) { history.replaceState(null, '', '#' + t); }
   TT.forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
-  ({ map: renderMap, act: renderAct, gain: renderGain, task: renderTask, mem: renderMem, cfg: renderCfg })[t]();
-  const u = location.hash.split('/')[1];
-  if (t === 'act' && u && MEM[u]) detail(u);
+  ({ all: renderAll, stu: renderStu, task: renderTask, mem: renderMem, cfg: renderCfg })[t]();
   renderFacts();
-  if (!u) $('#main').scrollTop = 0;
+  $('#main').scrollTop = 0;
+}
+
+// ===== 順位のもと（12/01）=====
+// 先生の画面で記録を読み込んだら、参加者全員の値を「名前なし・大きい順に並べ替えた配列」で ippo/rank に置く。学生は自分の値を同じ時点・同じ式で出して比べる。
+// at は読み込みを始めた時刻の5分前（書き込みが届くまでの遅れの分をよける）
+let LOAD_AT = 0, RANK_DONE = 0;
+function writeRank() {
+  if (!META || !LOAD_AT || RANK_DONE === LOAD_AT) return;
+  const ms = memUids(); if (!ms.length) return;
+  RANK_DONE = LOAD_AT;
+  const at = LOAD_AT - 5 * 60e3, o = { at, n: ms.length, d7: {}, all: {} };
+  const V = ms.map(u => rankVals(LOGALL[u], META, at));
+  ['d7', 'all'].forEach(p => Object.keys(RANK_KEYS).forEach(k => { o[p][k] = V.map(v => v[p][k]).sort((a, b) => b - a); }));
+  db.ref('ippo/rank').set(o).catch(e => console.warn('順位のもとを書けませんでした', e.message));
 }
 
 // 上の帯と左の目次の数
@@ -85,9 +102,9 @@ function renderFacts() {
   const aq = askOpenN();
   $('#facts').innerHTML = (aq ? `<span class="hot">質問の対応待ち<b>${aq}</b>件</span>` : '') + `<span>参加<b>${ms.length}</b>人</span><span>この1週間に動いた<b>${act}</b>人</span><span>この1週間の過去問<b>${kq}</b>問（紙 ${paper}）</span>`
     + (ap ? `<span class="hot">申し込み待ち<b>${ap}</b>人</span>` : '') + (dl != null && dl >= 0 ? `<span>${esc(tg.name || '目標')}まで<b>${dl}</b>日</span>` : '');
-  const t = TT.indexOf(cur()) >= 0 ? cur() : 'map';
+  const t = cur();
   const v = (k, label, em, cls, icn) => `<button class="v top1${t === k ? ' on' : ''}" data-t="${k}">${ic(icn)}<span>${label}</span>${em ? `<em class="${cls || ''}">${em}</em>` : ''}</button>`;
-  $('#tabs').innerHTML = '<h3>学生を見る</h3>' + v('map', '全体の地図', aq ? '質問' + aq : (ms.length ? ms.length + '人' : ''), aq ? 'hot' : '', 'map') + v('act', '取り組み', act ? act + '人' : '', '', 'chart') + v('gain', '伸び', '', '', 'trend')
+  $('#tabs').innerHTML = '<h3>学生を見る</h3>' + v('all', '全体', aq ? '質問' + aq : (ms.length ? ms.length + '人' : ''), aq ? 'hot' : '', 'map') + v('stu', '学生ごと', act ? act + '人' : '', '', 'chart')
     + '<h3>動かす</h3>' + v('mem', '登録した学生', ap ? '待ち' + ap : (ms.length ? ms.length + '人' : ''), ap ? 'hot' : '', 'users') + v('task', '課題', dr ? 'AI' + dr : '', '', 'target') + v('cfg', '設定', '', '', 'gear')
     + (dl != null && dl >= 0 ? `<div class="count"><div class="lab">${esc(tg.name || '目標')}（${esc(tg.date)}）まで</div><div class="d">あと ${dl} 日</div></div>` : '');
 }
@@ -102,8 +119,8 @@ function askList() {
   return L.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 const askOpenN = () => askList().filter(a => !a.done).length;
-function askBoxHtml() {
-  const L = askList(), op = L.filter(a => !a.done), dn = L.filter(a => a.done).sort((a, b) => b.done.at - a.done.at);
+function askBoxHtml(u) {
+  const L = askList().filter(a => !u || a.u === u), op = L.filter(a => !a.done), dn = L.filter(a => a.done).sort((a, b) => b.done.at - a.done.at);
   let h = `<div class="askbox${op.length ? ' hot' : ''}"><h2>学生からの質問　<span>${op.length ? '対応待ち ' + op.length + '件' : '対応待ちはありません'}</span></h2>`;
   if (!L.length) return h + '<p class="mut">学生が過去問の解説の下の「この問題を先生に質問する」を押すと、ここに出ます。</p></div>';
   const by = {}; op.forEach(a => (by[a.qid] = by[a.qid] || new Set()).add(a.u));
@@ -117,32 +134,53 @@ function askBoxHtml() {
   return h + '<p class="mut">問題を押すと問題と解説が出ます。「対応した」を押すと学生の画面に「先生が対応しました」と出ます（メモは学生にも見えます）。</p></div>';
 }
 function askBind() {
-  $$('#tab-map [data-kx]').forEach(b => b.onclick = () => showKx(b.dataset.kx));
-  $$('#tab-map [data-askdone]').forEach(b => b.onclick = async () => {
+  $$('.askbox [data-kx]').forEach(b => b.onclick = () => showKx(b.dataset.kx));
+  $$('.askbox [data-askdone]').forEach(b => b.onclick = async () => {
     const memo = prompt('メモ（なくてもよい・学生にも見えます）例：12/3の補講で説明', ''); if (memo === null) return;
     const o = { by: ME.email, at: TS }; if (memo.trim()) o.memo = memo.trim().slice(0, 200);
     await db.ref('ippo/askdone/' + b.dataset.askdone).set(o).catch(e => alert('書けませんでした：' + e.message));
   });
-  $$('#tab-map [data-askundo]').forEach(b => b.onclick = async () => {
+  $$('.askbox [data-askundo]').forEach(b => b.onclick = async () => {
     if (!confirm('「対応した」を取り消しますか？')) return;
     await db.ref('ippo/askdone/' + b.dataset.askundo).remove().catch(e => alert('消せませんでした：' + e.message));
   });
 }
-function renderMap() {
-  const ms = memUids();
-  const per = window._mper || '0', from = +per ? Date.now() - (+per) * 864e5 : 0;
-  let h = phead('map', '学生を見る', '全体の地図', '学生×基礎学習の回。ます目1つが1回。名前を押すと、その学生の詳しい取り組みが出ます。名前はAI分析の同意で学生が入れたもの（未回答の学生は学籍番号）。', '');
-  h += askBoxHtml();
-  if (!ms.length) { $('#tab-map').innerHTML = h + '<p class="mut">参加している学生はまだいません。「登録した学生」で申し込みを許可してください。</p>'; askBind(); return; }
-  h += `<div class="row"><label>数える期間 <select id="mPer"><option value="0">全部</option><option value="7">直近7日</option><option value="14">直近14日</option><option value="30">直近30日</option></select></label>
-    <button class="btn sub sm" id="mRl">最新にする</button>
-    <span class="hmlg"><span><i class="p1"></i>開いた</span><span><i class="p2"></i>半分より先</span><span><i class="p3"></i>終わった</span></span></div>`;
-  const rows = ms.map(u => ({ u, R: summarize(LOGALL[u], META, from) })).sort((a, b) => b.R.done + b.R.nKq - (a.R.done + a.R.nKq));
-  h += '<div style="overflow-x:auto"><table class="hm"><tr><th></th>';
+// ===== 全体（12/01 運営者「一目で学生の状況を全体把握できるもの」）=====
+// 上＝学年の日ごとの棒（基礎学習と過去問の色分け・7/14/30日）・1人1行の一覧（並べ替え・止まっている学生に色・14日のミニ棒）。
+// 一覧とます目（学生×基礎学習の回）は切り替え。下に過去問の科目ごと・模試の前後の分析（畳む）。
+const OV = { per: 14, unit: 'sec', view: 'list', sort: 'last', dir: -1 };
+let MOCK = null;  // {list:[古い模試, 新しい模試]}＝日付のある模試の新しい2つ
+async function loadMock() {
+  const el = examList().filter(e => e.date).slice(0, 2).reverse();
+  await Promise.all(el.map(e => resp(e.k))).catch(() => null);
+  MOCK = { list: el };
+  if (cur() === 'all' || cur() === 'stu') redraw();
+}
+function mockOf(u) {
+  if (!MOCK || !MOCK.list.length) return null;
+  const s = MOCK.list.map(e => score(e.k, u));
+  return s.some(Boolean) ? s : null;
+}
+function ovRow(u, now) {
+  const R = summarize(LOGALL[u], META), W = summarize(LOGALL[u], META, now - 7 * 864e5), a = assignStat(u, R);
+  const mk = mockOf(u), aq = askList().filter(x => x.u === u && !x.done).length;
+  const idle = R.last ? Math.floor((now - R.last) / 864e5) : 9999;
+  return { u, R, W, a, aq, mk, idle, sp: R.nStep ? pct(R.okStep, R.nStep) : -1, kp: R.nKq ? pct(R.okKq, R.nKq) : -1,
+    gain: mk && mk[0] && mk[1] ? mk[1].p - mk[0].p : null };
+}
+const OV_SORT = {
+  name: r => nm(r.u), last: r => r.R.last || 0, w7: r => r.W.time, pages: r => r.R.pagesDone, step: r => r.R.nStep, sp: r => r.sp,
+  kq: r => r.R.nKq, kp: r => r.kp, task: r => r.a.n ? r.a.done / r.a.n : -1, mock: r => r.gain == null ? -999 : r.gain, ask: r => r.aq,
+};
+const lowP = (p, n) => n >= 10 && p >= 0 && p < 50;
+// 学生×基礎学習の回のます目（uids の行だけ）
+function gridHtml(uids, link) {
+  let h = '<div class="tw"><table class="hm"><tr><th></th>';
   META.list.forEach((k, i) => { h += (i ? '<th></th>' : '') + `<th colspan="${META.S[k].pages.length}" title="${esc(META.S[k].name)}">${esc(META.S[k].name.slice(0, Math.max(2, META.S[k].pages.length)))}</th>`; });
   h += '<th class="k">終わった回</th><th class="k">過去問</th><th class="k">初めの正解</th><th class="k">紙</th><th class="k">時間</th><th class="k">最後</th></tr>';
-  rows.forEach(({ u, R }) => {
-    h += `<tr><td class="nm" data-u="${u}">${esc(nmx(u))}</td>`;
+  uids.forEach(u => {
+    const R = summarize(LOGALL[u], META);
+    h += `<tr><td class="nm"${link ? ` data-u="${u}"` : ''}>${esc(nmx(u))}</td>`;
     META.list.forEach((k, i) => {
       if (i) h += '<td class="gap"></td>';
       META.S[k].pages.forEach(pg => {
@@ -153,18 +191,71 @@ function renderMap() {
     });
     h += `<td class="k">${R.pagesDone}</td><td class="k">${R.nKq}</td><td class="k">${R.nKq ? pct(R.okKq, R.nKq) + '%' : '—'}</td><td class="k">${R.nPaper || ''}</td><td class="k">${R.time ? hm(R.time) : ''}</td><td class="k">${R.last ? md(R.last) : '—'}</td></tr>`;
   });
-  h += '</table></div><p class="mut">並びは取り組んだ量（歩と過去問）の多い順。「紙」＝紙で解いて学生が入れた過去問の数（過去問の数に含む）。</p>';
+  return h + '</table></div><p class="hmlg"><span><i class="p1"></i>開いた</span><span><i class="p2"></i>半分より先</span><span><i class="p3"></i>終わった</span></p>';
+}
+const TIME_NOTE = '時間＝画面で手を動かしていた時間と、答えた記録の間隔（1つ3分まで・30分あいたら別のまとまり）の大きい方。2026年12月1日より前は学生の画面の時計の不具合（1つの画面で5分たまると止まる）で時間が残りにくかったため、記録の間隔から見積もった分を含みます（目安）。';
+function renderAll() {
+  if (!META) return;
+  const ms = memUids(), now = Date.now();
+  let h = phead('map', '学生を見る', '全体', '学年の様子を1画面で。名前を押すと「学生ごと」で詳しく出ます。名前はAI分析の同意で学生が入れたもの（未回答の学生は学籍番号）。', '');
+  h += askBoxHtml();
+  if (!ms.length) { $('#tab-all').innerHTML = h + '<p class="mut">参加している学生はまだいません。「登録した学生」で申し込みを許可してください。</p>'; askBind(); return; }
+  const rows = ms.map(u => ovRow(u, now));
+  // 学年の日ごとの棒
+  const ds = dayList(OV.per), sum = {};
+  rows.forEach(({ R }) => ds.forEach(d => { const o = OV.unit === 'sec' ? R.tday[d] : R.cday[d]; if (!o) return; const s = sum[d] || (sum[d] = { ippo: 0, kq: 0 }); s.ippo += o.ippo; s.kq += o.kq; }));
+  const act = ds.map(d => rows.filter(({ R }) => (R.tday[d] && R.tday[d].ippo + R.tday[d].kq) || (R.cday[d] && R.cday[d].ippo + R.cday[d].kq)).length);
+  const tot = Object.values(sum).reduce((a, o) => a + o.ippo + o.kq, 0);
+  h += `<section class="card ovchart"><div class="row" style="margin-top:0"><b>学年の日ごと</b>${gleg()}
+    <span class="seg" id="oPer">${[7, 14, 30].map(n => `<button data-n="${n}" class="${OV.per === n ? 'on' : ''}">${n}日</button>`).join('')}</span>
+    <span class="seg" id="oUnit"><button data-u="sec" class="${OV.unit === 'sec' ? 'on' : ''}">時間</button><button data-u="n" class="${OV.unit === 'n' ? 'on' : ''}">数</button></span>
+    <span class="mut">${OV.per}日の合計 ${OV.unit === 'sec' ? hm(tot) : tot + '（歩と問題）'}・動いた人 のべ ${act.reduce((a, b) => a + b, 0)}</span></div>`
+    + gbars(ds, d => sum[d], OV.unit === 'sec' ? 'sec' : '') + `<p class="mut">${OV.unit === 'sec' ? '1日の時間の合計（参加者全員）。' : '数＝基礎学習で答えた歩と回の中の過去問・過去問で答えた問題（紙は解いた日）。'}</p></section>`;
+  h += `<div class="row ovbar"><span class="seg" id="oView"><button data-v="list" class="${OV.view === 'list' ? 'on' : ''}">一覧</button><button data-v="grid" class="${OV.view === 'grid' ? 'on' : ''}">ます目（学生×基礎学習の回）</button></span>
+    <button class="btn sub sm" id="oRl">最新にする</button><button class="btn sub sm" id="oCsv">CSV</button><button class="btn sub sm" id="oPr">${ic('print')}印刷</button></div>`;
+  if (OV.view === 'grid') {
+    const g = rows.slice().sort((a, b) => b.R.done + b.R.nKq - (a.R.done + a.R.nKq)).map(r => r.u);
+    h += gridHtml(g, true) + '<p class="mut">並びは取り組んだ量（歩と過去問）の多い順。「紙」＝紙で解いて学生が入れた過去問の数（過去問の数に含む）。</p>';
+  } else {
+    const f = OV_SORT[OV.sort] || OV_SORT.last;
+    rows.sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * OV.dir || (nm(a.u) < nm(b.u) ? -1 : 1); });
+    const th = (k, t, cls, rs) => `<th${rs ? ' rowspan="2"' : ''} class="${cls || 'n'} srt${OV.sort === k ? ' on' : ''}" data-k="${k}">${t}${OV.sort === k ? (OV.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`;
+    const mkH = MOCK && MOCK.list.length === 2 ? `模試<br><span class="mut">${esc(MOCK.list[0].k)}→${esc(MOCK.list[1].k)}</span>` : '模試';
+    h += `<div class="tw ovw"><table class="ovt"><thead><tr><th rowspan="2" class="srt${OV.sort === 'name' ? ' on' : ''}" data-k="name">学生</th>${th('last', '最後に<br>来た日', '', 1)}<th colspan="2" class="grp">直近</th><th colspan="3" class="grp">基礎学習</th><th colspan="2" class="grp">過去問</th>${th('task', '課題<br>済/出した', '', 1)}${th('mock', mkH, '', 1)}${th('ask', '質問', '', 1)}</tr>
+      <tr>${th('w7', '7日の時間')}<th>14日の波</th>${th('pages', '終わった回')}${th('step', '歩')}${th('sp', '初めの正解')}${th('kq', '数')}${th('kp', '初めの正解')}</tr></thead><tbody>`;
+    rows.forEach(r => {
+      const { R, W, a, mk } = r, st = r.idle >= 7;
+      const mkC = !mk ? '<span class="mut">—</span>' : MOCK.list.length === 2 && mk[0] && mk[1] ? `${f1(mk[0].p)}→${f1(mk[1].p)}% <b class="${r.gain >= 0 ? 'up' : 'dn'}">${sg(r.gain)}</b>` : mk.map(s => s ? f1(s.p) + '%' : '—').join('→');
+      h += `<tr class="click${st ? ' stuck' : ''}" data-u="${r.u}"><td class="nm">${esc(nmx(r.u))}${gk(r.u) ? ` <span class="mut">${esc(gk(r.u))}</span>` : ''}</td>`
+        + `<td class="n${st ? ' warnc' : ''}">${R.last ? md(R.last) + (st ? `<br><span class="sm">${r.idle}日来ていない</span>` : '') : '<span class="sm">まだ来ていない</span>'}</td>`
+        + `<td class="n">${W.time ? hm(W.time) : '—'}</td><td class="mb">${gbars(dayList(14), d => R.tday[d], 'sec', true)}</td>`
+        + `<td class="n">${R.pagesDone} / ${META.order.length}</td><td class="n">${R.nStep}</td><td class="n${lowP(r.sp, R.nStep) ? ' low' : ''}">${R.nStep ? r.sp + '%' : '—'}</td>`
+        + `<td class="n">${R.nKq}${R.nPaper ? `<span class="mut">（紙${R.nPaper}）</span>` : ''}</td><td class="n${lowP(r.kp, R.nKq) ? ' low' : ''}">${R.nKq ? r.kp + '%' : '—'}</td>`
+        + `<td class="n">${a.n ? a.done + ' / ' + a.n : '—'}</td><td class="n">${mkC}</td><td class="n">${r.aq ? `<b class="hotc">${r.aq}</b>` : ''}</td></tr>`;
+    });
+    const nSt = rows.filter(r => r.idle >= 7).length, nLow = rows.filter(r => lowP(r.sp, r.R.nStep) || lowP(r.kp, r.R.nKq)).length;
+    h += `</tbody></table></div><p class="mut">見出しを押すと並べ替え（もう一度押すと逆順）。<span class="stuckk">色の行</span>＝7日以上来ていない（${nSt}人）・<span class="lowk">赤い数字</span>＝初めの正解が5割未満（10以上答えた中・${nLow}人）。`
+      + `14日の波＝1日の時間（濃い＝基礎学習・明るい＝過去問）。模試＝日付のある新しい2つの模試の点（正答数÷問題数）。${TIME_NOTE}</p>`;
+  }
   // 過去問の科目ごと（参加者全体）
   const ks = {};
   rows.forEach(({ u, R }) => Object.entries(R.kq).forEach(([id, k]) => { const s = kSubj(id, k); const o = ks[s] || (ks[s] = { n: 0, f: 0, who: new Set() }); o.n++; if (k.first) o.f++; o.who.add(u); }));
   const kl = Object.entries(ks).sort((a, b) => pct(a[1].f, a[1].n) - pct(b[1].f, b[1].n));
-  if (kl.length) h += '<h2>過去問：科目ごと（参加者全体・初めの正解の低い順）</h2><table><tr><th>科目</th><th class="n">解いた（のべ）</th><th class="n">解いた人</th><th class="n">初めの正解</th></tr>' + kl.map(([s, o]) => `<tr><td>${esc(s)}</td><td class="n">${o.n}</td><td class="n">${o.who.size}</td><td class="n">${pct(o.f, o.n)}%</td></tr>`).join('') + '</table>';
-  $('#tab-map').innerHTML = h;
+  if (kl.length) h += '<div class="no-print"><h2>過去問：科目ごと（参加者全体・初めの正解の低い順）</h2><table><tr><th>科目</th><th class="n">解いた（のべ）</th><th class="n">解いた人</th><th class="n">初めの正解</th></tr>' + kl.map(([s, o]) => `<tr><td>${esc(s)}</td><td class="n">${o.n}</td><td class="n">${o.who.size}</td><td class="n">${pct(o.f, o.n)}%</td></tr>`).join('') + '</table></div>';
+  h += `<details class="dmore no-print" id="gainD"${window._gopen ? ' open' : ''}><summary>模試の前後と取り組みの分析（学年全体・散布図と相関）</summary><div id="gainBox"></div></details>`;
+  $('#tab-all').innerHTML = h;
   askBind();
-  $('#mPer').value = per;
-  $('#mPer').onchange = () => { window._mper = $('#mPer').value; renderMap(); };
-  $('#mRl').onclick = async () => { await reloadLogs(); renderMap(); renderFacts(); };
-  $$('#tab-map td.nm').forEach(td => td.onclick = () => { location.hash = 'act/' + td.dataset.u; });
+  const seg = (id, fn) => { const s = $(id); if (s) s.onclick = e => { const b = e.target.closest('button'); if (b) { fn(b.dataset); renderAll(); } }; };
+  seg('#oPer', d => { OV.per = +d.n; }); seg('#oUnit', d => { OV.unit = d.u; }); seg('#oView', d => { OV.view = d.v; });
+  $('#oRl').onclick = async () => { await reloadLogs(); renderAll(); renderFacts(); };
+  $('#oPr').onclick = () => window.print();
+  $('#oCsv').onclick = () => csv([['学籍番号', '学年', '最後に来た日', '来ていない日数', '直近7日の分', 'これまでの分', '基礎学習 終わった回', '歩', '歩の初めの正解%', '過去問', 'うち紙', '過去問の初めの正解%', '課題（済/出した）', '模試 前%', '模試 後%', '質問（対応待ち）']]
+    .concat(rows.map(r => [nm(r.u), gk(r.u), r.R.last ? day(r.R.last) : '', r.R.last ? r.idle : '', mins(r.W.time), mins(r.R.time), r.R.pagesDone, r.R.nStep, r.R.nStep ? r.sp : '', r.R.nKq, r.R.nPaper, r.R.nKq ? r.kp : '', r.a.n ? r.a.done + '/' + r.a.n : '', r.mk && r.mk[0] ? f1(r.mk[0].p) : '', r.mk && r.mk[1] ? f1(r.mk[1].p) : '', r.aq])), '過去問対策_全体_' + day(now) + '.csv');
+  $$('#tab-all th.srt').forEach(t => t.onclick = () => { const k = t.dataset.k; if (OV.sort === k) OV.dir = -OV.dir; else { OV.sort = k; OV.dir = k === 'name' ? 1 : -1; } renderAll(); });
+  $$('#tab-all tr.click, #tab-all td.nm[data-u]').forEach(el => el.onclick = () => { location.hash = 'stu/' + el.dataset.u; });
+  const gd = $('#gainD');
+  gd.ontoggle = () => { window._gopen = gd.open; if (gd.open && !$('#gainBox').innerHTML) renderGain(); };
+  if (gd.open) renderGain();
 }
 
 const nm = uid => (STU[uid] && STU[uid].name) || (MEM[uid] && MEM[uid].email || '').split('@')[0] || (APP[uid] && APP[uid].name) || uid.slice(0, 6);
@@ -224,7 +315,7 @@ function renderMem() {
   $$('[data-ok]').forEach(b => b.onclick = () => admit(b.dataset.ok, $(`[data-g="${b.dataset.ok}"]`).value).catch(e => alert(e.message)));
   $$('[data-no]').forEach(b => b.onclick = () => confirm(nmx(b.dataset.no) + ' の申し込みを見送りますか？') && db.ref('ippo/apply/' + b.dataset.no).remove());
   $$('[data-cimg]').forEach(b => b.onclick = () => consImg(b.dataset.cimg));
-  $$('[data-see]').forEach(b => b.onclick = () => { location.hash = 'act/' + b.dataset.see; });
+  $$('[data-see]').forEach(b => b.onclick = () => { location.hash = 'stu/' + b.dataset.see; });
   $$('[data-rm]').forEach(b => b.onclick = () => confirm(nmx(b.dataset.rm) + ' を外しますか？（記録は残ります）') && db.ref('ippo/members/' + b.dataset.rm).remove());
   $('#addGo').onclick = () => { const u = $('#addU').value; if (!u) return; admit(u, $('[data-g="_add"]').value).catch(e => alert(e.message)); };
 }
@@ -241,25 +332,6 @@ function assignStat(uid, R) {
   });
   return { n: as.length, done };
 }
-function renderAct() {
-  const per = (window._per = window._per || '0');
-  const from = +per ? Date.now() - (+per) * 864e5 : 0;
-  const rows = memUids().map(u => { const R = summarize(LOGALL[u], META, from); return { u, R, a: assignStat(u, summarize(LOGALL[u], META)) }; });
-  rows.sort((a, b) => (b.R.last || 0) - (a.R.last || 0));
-  let h = phead('chart', '学生を見る', '取り組み', '参加している学生ごとの時間・基礎学習・過去問・課題。行を押すと、その学生の詳しい取り組みが下に出ます。', '') + `<div class="row"><label>期間 <select id="per"><option value="0">全部</option><option value="7">直近7日</option><option value="14">直近14日</option><option value="30">直近30日</option></select></label>
-    <button class="btn sub sm" id="rl">最新にする</button><button class="btn sub sm" id="dl">CSV</button></div>
-    <table><tr><th>学籍番号</th><th>学年</th><th>最後</th><th class="n">日数</th><th class="n">時間</th><th class="n">歩</th><th class="n">初めの正解</th><th class="n">終わった回</th><th class="n">過去問</th><th class="n">過去問の正解</th><th class="n">うち紙</th><th class="n">課題</th></tr>`;
-  rows.forEach(({ u, R, a }) => {
-    h += `<tr class="click" data-u="${u}"><td>${esc(nmx(u))}</td><td>${esc(gk(u))}</td><td>${R.last ? md(R.last) : '—'}</td><td class="n">${R.nDays}</td><td class="n">${hm(R.time)}</td><td class="n">${R.nStep}</td><td class="n">${R.nStep ? pct(R.okStep, R.nStep) + '%' : '—'}</td><td class="n">${R.pagesDone}</td><td class="n">${R.nKq}</td><td class="n">${R.nKq ? pct(R.okKq, R.nKq) + '%' : '—'}</td><td class="n">${R.nPaper || ''}</td><td class="n">${a.n ? a.done + ' / ' + a.n : '—'}</td></tr>`;
-  });
-  h += '</table><p class="mut">行を押すと詳しく出ます。「初めの正解」＝初めて答えたときに正解だった割合。時間＝画面が見えていて手を動かしていた時間（手が止まった間は2分まで数える）。</p><div id="detail"></div>';
-  $('#tab-act').innerHTML = h;
-  $('#per').value = per;
-  $('#per').onchange = () => { window._per = $('#per').value; renderAct(); };
-  $('#rl').onclick = async () => { await reloadLogs(); renderAct(); };
-  $('#dl').onclick = () => csv([['学籍番号', '学年', '最後', '日数', '分', '歩', '初めの正解%', '終わった回', '過去問', '過去問の正解%', 'うち紙', '課題（済/出した）']].concat(rows.map(({ u, R, a }) => [nm(u), gk(u), R.last ? day(R.last) : '', R.nDays, mins(R.time), R.nStep, R.nStep ? pct(R.okStep, R.nStep) : '', R.pagesDone, R.nKq, R.nKq ? pct(R.okKq, R.nKq) : '', R.nPaper, a.n ? a.done + '/' + a.n : ''])), '過去問対策_取り組み_' + day(Date.now()) + '.csv');
-  $$('#tab-act tr.click').forEach(tr => tr.onclick = () => { location.hash = 'act/' + tr.dataset.u; });
-}
 // ===== 学習記録（11/27 運営者「何をいつどれぐらいやっているのかの記録が欲しい・詳細に学生の学習記録をつけていく」）=====
 // 学生の記録（ippo/log）を、30分以上あいたら別の「まとまり」に分けて、まとまりごとに 何時から何時・何分・何をどれだけ・結果 を並べる
 const SETN = { all5: '過去5年分', rnd: '全科目ランダム', subj: '科目別', year: '回ごと', miss: '間違えたまま', mark: '★印', surv: 'サバイバル', again: 'もう一度', custom: '自分で設定' };
@@ -270,13 +342,15 @@ function sessionsOf(u, from) {
   const arr = Object.values(LOGALL[u] || {}).filter(l => l && l.at >= from).sort((a, b) => a.at - b.at);
   const S = []; let c = null;
   for (const l of arr) {
-    if (!c || l.at - c.end > 30 * 60e3) { c = { start: l.at, end: l.at, sec: 0, L: [] }; S.push(c); }
+    if (!c || l.at - c.end > SESS_GAP) { c = { start: l.at, end: l.at, L: [] }; S.push(c); }
     c.end = l.at; c.L.push(l);
-    if (l.ev === 'time') c.sec += Math.min(+l.sec || 0, 1800);
   }
-  return S.map(c => Object.assign(c, { items: sessItems(c.L) }));
+  // 時間は学生の画面・全体と同じ数え方（common.js の timeEst）。est＝記録された time より見積もりのほうが大きい
+  return S.map(c => { const r = timeEst(c.L, { days: {} }), by = (r.sess[0] || {}).by || {};
+    return Object.assign(c, { sec: r.time, rec: r.timeRec, est: r.time > r.timeRec + 30, items: sessItems(c.L, by) }); });
 }
-function sessItems(L) {
+function sessItems(L, by) {
+  by = by || {};
   const pg = {}, kq = {}, pp = {}, qz = { n: 0, ok: 0 }, out = [];
   let mark = 0;
   L.forEach(l => {
@@ -307,7 +381,7 @@ function sessItems(L) {
     if (o.un) r.push(`わからない ${o.un}`);
     if (o.exit) r.push(`終わりの過去問 ${o.exit.ok} / ${o.exit.n}`);
     if (!r.length) r.push(o.open ? '開いただけ' : '読んでいた');
-    out.push({ k: '基礎学習', t: t + '　' + r.join('・') + (o.sec ? `　${Math.round(o.sec / 60)}分` : '') + xs(o.px) });
+    out.push({ k: '基礎学習', t: t + '　' + r.join('・') + ((by['p:' + id] || o.sec) >= 60 ? `　${Math.round((by['p:' + id] || o.sec) / 60)}分` : '') + xs(o.px) });
   });
   Object.entries(kq).forEach(([k, o]) => {
     const sj = Object.entries(o.subj).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a, n]) => `${a}${n}`).join('・');
@@ -323,45 +397,88 @@ function studyLogHtml(u) {
   const S = sessionsOf(u, from).filter(c => c.items.length || c.sec >= 60).reverse();
   const byDay = {}; S.forEach(c => (byDay[day(c.start)] = byDay[day(c.start)] || []).push(c));
   let h = `<h3>学習記録</h3><div class="row"><label>期間 <select id="lgD">${[['7', '直近7日'], ['14', '直近14日'], ['30', '直近30日'], ['0', '全部']].map(([v, t]) => `<option value="${v}"${v === per ? ' selected' : ''}>${t}</option>`).join('')}</select></label><button class="btn sub sm" id="lgCsv">CSV</button></div>`;
-  h += '<p class="mut">30分以上あいたら別のまとまりにしています。時間＝画面が見えていて手を動かしていた分（手が止まった間は2分まで）。○＝正解の数。×＝まちがえた過去問の番号。</p>';
+  h += '<p class="mut">30分以上あいたら別のまとまりにしています。時間＝画面で手を動かしていた時間と、答えた記録の間隔（1つ3分まで）の大きい方。「目安」＝記録の間隔から見積もった（12/01より前の時計の不具合の分）。○＝正解の数。×＝まちがえた過去問の番号。</p>';
   if (!S.length) return h + '<p class="mut">この期間の記録はありません。</p>';
   h += Object.keys(byDay).map(d => {
     const L = byDay[d], tot = L.reduce((a, c) => a + c.sec, 0), dt = new Date(d + 'T00:00:00');
     return `<div class="lgday"><div class="lgh"><b>${dt.getMonth() + 1}/${dt.getDate()}（${WD[dt.getDay()]}）</b><span>合計 ${hm(tot)}・${L.length}回</span></div><table class="lgt">`
-      + L.map(c => `<tr><td class="lgtm">${tm(c.start)}〜${tm(c.end)}<br><span class="mut">${c.sec ? hm(c.sec) : '1分未満'}</span></td><td>${c.items.map(i => `<div><span class="lgk">${esc(i.k)}</span>${esc(i.t)}</div>`).join('') || '<span class="mut">画面を見ていた</span>'}</td></tr>`).join('')
+      + L.map(c => `<tr><td class="lgtm">${tm(c.start)}〜${tm(c.end)}<br><span class="mut">${c.sec >= 60 ? hm(c.sec) : '1分未満'}${c.est && c.sec >= 60 ? '<span class="est">目安</span>' : ''}</span></td><td>${c.items.map(i => `<div><span class="lgk">${esc(i.k)}</span>${esc(i.t)}</div>`).join('') || '<span class="mut">画面を見ていた</span>'}</td></tr>`).join('')
       + '</table></div>';
   }).join('');
   return h;
 }
 function studyLogBind(u) {
-  $('#lgD').onchange = () => { window._lgd = $('#lgD').value; detail(u); };
+  $('#lgD').onchange = () => { window._lgd = $('#lgD').value; renderStu(); };
   $('#lgCsv').onclick = () => {
     const S = sessionsOf(u, 0).filter(c => c.items.length || c.sec >= 60);
     csv([['学籍番号', '日', '始め', '終わり', '分', 'やったこと']].concat(S.map(c => [nm(u), day(c.start), tm(c.start), tm(c.end), mins(c.sec), c.items.map(i => i.k + '：' + i.t).join(' / ')])), '学習記録_' + nm(u) + '_' + day(Date.now()) + '.csv');
   };
 }
 
-function detail(u) {
-  const R = summarize(LOGALL[u], META);
-  const N = 21, today = new Date(day(Date.now()) + 'T00:00:00').getTime();
-  const ds = Array.from({ length: N }, (_, i) => day(today - (N - 1 - i) * 864e5));
-  const mx = Math.max(1, ...ds.map(d => R.days[d] || 0));
-  let h = `<h2>${esc(nmx(u))}　${esc(gk(u))}</h2><h3>この3週間（1日の時間）</h3><div class="days">` + ds.map(d => `<div class="${R.days[d] ? '' : 'z'}" style="height:${Math.max(2, (R.days[d] || 0) * 100 / mx)}%" title="${d} ${hm(R.days[d] || 0)}"></div>`).join('') + `</div><div class="dlab"><span>${md(today - (N - 1) * 864e5)}</span><span>今日</span></div>`;
-  h += studyLogHtml(u);
-  h += '<h3>科目ごと</h3><table><tr><th>科目</th><th class="n">終わった回</th><th class="n">進み</th><th class="n">初めの正解</th><th class="n">時間</th></tr>' + META.list.map(k => { const s = META.S[k], r = R.subj[k]; return `<tr><td>${esc(s.name)}</td><td class="n">${r.pagesDone} / ${s.pages.length}</td><td class="n">${pct(r.done, s.total)}%</td><td class="n">${r.n ? pct(r.ok, r.n) + '%' : '—'}</td><td class="n">${r.time ? hm(r.time) : '—'}</td></tr>`; }).join('') + '</table>';
+// ===== 学生ごと（12/01 運営者「1人を詳しく見るもの」）=====
+// 日ごとのグラフ（時間・数）・基礎学習の回ごとの進み（ます目1行）・科目ごと・過去問の科目別と 科目→章→節・模試の前後・学習記録・質問
+const SV = { per: 14 };
+let STU_EX = 0;  // 学生ごとで読む模試の数（新しい順に6つまで・読んだら描き直す）
+function renderStu() {
+  if (!META) return;
+  const box = $('#tab-stu'), ms = memUids();
+  let u = hashU(); if (u && !MEM[u] && !LOGALL[u]) u = '';
+  const i = ms.indexOf(u);
+  let h = phead('chart', '学生を見る', '学生ごと', '1人の学生の取り組みを詳しく見ます。「全体」の一覧で行を押しても開きます。', '');
+  h += `<div class="row no-print"><label>学生 <select id="sU"><option value="">選ぶ</option>${ms.map(x => `<option value="${x}"${x === u ? ' selected' : ''}>${esc(nmx(x))}</option>`).join('')}</select></label>
+    <button class="btn sub sm" id="sPrev"${i > 0 ? '' : ' disabled'}>← 前の学生</button><button class="btn sub sm" id="sNext"${i >= 0 && i < ms.length - 1 ? '' : ' disabled'}>次の学生 →</button>
+    <button class="btn sub sm" id="sRl">最新にする</button>${u ? `<button class="btn sub sm" id="sPr">${ic('print')}印刷</button>` : ''}</div>`;
+  const nav = () => {
+    $('#sU').onchange = () => { location.hash = 'stu/' + $('#sU').value; };
+    $('#sPrev').onclick = () => { if (i > 0) location.hash = 'stu/' + ms[i - 1]; };
+    $('#sNext').onclick = () => { if (i < ms.length - 1) location.hash = 'stu/' + ms[i + 1]; };
+    $('#sRl').onclick = async () => { await reloadLogs(); renderStu(); renderFacts(); };
+    if ($('#sPr')) $('#sPr').onclick = () => window.print();
+  };
+  if (!u) { box.innerHTML = h + `<p class="mut">${ms.length ? '上で学生を選んでください。' : '参加している学生はまだいません。'}</p>`; nav(); return; }
+  const now = Date.now(), R = summarize(LOGALL[u], META), W = summarize(LOGALL[u], META, now - 7 * 864e5), a = assignStat(u, R);
+  const idle = R.last ? Math.floor((now - R.last) / 864e5) : null;
+  h += `<h2 class="stuh">${esc(nmx(u))}　<span class="mut">${esc(gk(u))}</span></h2><div class="stats">
+    <div class="card${idle != null && idle >= 7 ? ' hot' : ''}"><div class="lab">最後に来た日</div><div class="big">${R.last ? md(R.last) : '—'}</div><span class="mut">${idle == null ? 'まだ来ていない' : idle ? idle + '日前' : '今日'}・来た日 ${R.nDays}日</span></div>
+    <div class="card"><div class="lab">時間（直近7日／これまで）</div><div class="big">${hm(W.time)}</div><span class="mut">これまで ${hm(R.time)}</span></div>
+    <div class="card"><div class="lab">基礎学習</div><div class="big">${R.pagesDone}<small> / ${META.order.length}回</small></div><span class="mut">歩 ${R.nStep}・初めの正解 ${R.nStep ? pct(R.okStep, R.nStep) + '%' : '—'}</span></div>
+    <div class="card"><div class="lab">過去問</div><div class="big">${R.nKq}<small>問</small></div><span class="mut">初めの正解 ${R.nKq ? pct(R.okKq, R.nKq) + '%' : '—'}・うち紙 ${R.nPaper}</span></div>
+    <div class="card"><div class="lab">課題</div><div class="big">${a.n ? a.done + '<small> / ' + a.n + '</small>' : '—'}</div><span class="mut">済 / 出した</span></div></div>`;
+  const ds = dayList(SV.per);
+  h += `<div class="row"><b>日ごと</b>${gleg()}<span class="seg" id="sPer">${[7, 14, 30].map(n => `<button data-n="${n}" class="${SV.per === n ? 'on' : ''}">${n}日</button>`).join('')}</span></div>
+    <div class="grid2 stug"><div><h3>時間</h3>${gbars(ds, d => R.tday[d], 'sec')}</div><div><h3>数（歩と問題）</h3>${gbars(ds, d => R.cday[d], '')}</div></div>`;
+  h += '<h3>基礎学習：回ごとの進み</h3>' + gridHtml([u], false);
+  h += '<h3>基礎学習：科目ごと</h3><table><tr><th>科目</th><th class="n">終わった回</th><th class="n">進み</th><th class="n">初めの正解</th><th class="n">時間</th></tr>' + META.list.map(k => { const s = META.S[k], r = R.subj[k]; return `<tr><td>${esc(s.name)}</td><td class="n">${r.pagesDone} / ${s.pages.length}</td><td class="n">${pct(r.done, s.total)}%</td><td class="n${lowP(r.n ? pct(r.ok, r.n) : -1, r.n) ? ' low' : ''}">${r.n ? pct(r.ok, r.n) + '%' : '—'}</td><td class="n">${r.time ? hm(r.time) : '—'}</td></tr>`; }).join('') + '</table>';
   const ps = Object.keys(R.pages).filter(id => META.P[id]).sort((a, b) => R.pages[b].last - R.pages[a].last);
-  h += '<h3>開いた回</h3><table><tr><th>回</th><th class="n">進み</th><th class="n">初めの正解</th><th class="n">わからない</th><th class="n">時間</th><th>終わりの過去問</th><th>最後</th></tr>' + ps.map(id => { const p = R.pages[id], m = META.P[id]; return `<tr><td>${esc(m.sname)} 第${m.no}回 ${esc(m.title)}</td><td class="n">${p.done} / ${m.total}</td><td class="n">${p.n ? pct(p.ok, p.n) + '%' : '—'}</td><td class="n">${Object.keys(p.u).length || ''}</td><td class="n">${p.time ? hm(p.time) : ''}</td><td>${p.exit ? (p.exit.ok + ' / ' + p.exit.n) : ''}</td><td>${p.last ? md(p.last) : ''}</td></tr>`; }).join('') + '</table>';
-  h += '<h3>過去問：科目 → 章 → 節</h3>' + secTreeHtml(R);
+  if (ps.length) h += '<details class="dmore"><summary>開いた回（' + ps.length + '回）</summary><table><tr><th>回</th><th class="n">進み</th><th class="n">初めの正解</th><th class="n">わからない</th><th class="n">時間</th><th>終わりの過去問</th><th>最後</th></tr>' + ps.map(id => { const p = R.pages[id], m = META.P[id]; return `<tr><td>${esc(m.sname)} 第${m.no}回 ${esc(m.title)}</td><td class="n">${p.done} / ${m.total}</td><td class="n">${p.n ? pct(p.ok, p.n) + '%' : '—'}</td><td class="n">${Object.keys(p.u).length || ''}</td><td class="n">${p.time ? hm(p.time) : ''}</td><td>${p.exit ? (p.exit.ok + ' / ' + p.exit.n) : ''}</td><td>${p.last ? md(p.last) : ''}</td></tr>`; }).join('') + '</table></details>';
+  // 過去問の科目別
+  const ks = {};
+  Object.entries(R.kq).forEach(([id, k]) => { const s = kSubj(id, k); const o = ks[s] || (ks[s] = { n: 0, f: 0, x: 0 }); o.n++; if (k.first) o.f++; if (!k.ok) o.x++; });
+  const kl = Object.entries(ks).sort((a, b) => b[1].n - a[1].n);
+  h += '<h3>過去問：科目ごと</h3>' + (kl.length ? '<table><tr><th>科目</th><th class="n">解いた</th><th class="n">初めの正解</th><th class="n">×のまま</th></tr>' + kl.map(([s, o]) => `<tr><td>${esc(s)}</td><td class="n">${o.n}</td><td class="n${lowP(pct(o.f, o.n), o.n) ? ' low' : ''}">${pct(o.f, o.n)}%</td><td class="n">${o.x || ''}</td></tr>`).join('') + '</table>' : '<p class="mut">まだ解いていません。</p>');
+  h += `<details class="dmore" id="sSec"${window._sopen ? ' open' : ''}><summary>過去問：科目 → 章 → 節</summary>` + secTreeHtml(R) + '</details>';
+  // 模試の前後
+  const el = examList().filter(e => e.date).slice(0, 6), have = el.filter(e => e.k in RESP);
+  if (have.length < el.length && STU_EX !== el.length) { STU_EX = el.length; Promise.all(el.map(e => resp(e.k))).then(() => { if (cur() === 'stu') renderStu(); }).catch(() => {}); }
+  const sc = have.map(e => ({ e, s: score(e.k, u) })).filter(x => x.s).reverse();
+  h += '<h3>模試</h3>' + (sc.length ? '<table><tr><th>模試</th><th>日付</th><th class="n">点（正答数÷問題数）</th><th class="n">前の模試から</th></tr>' + sc.map((x, j) => `<tr><td>${esc(x.e.k)}</td><td>${esc(x.e.date)}</td><td class="n">${f1(x.s.p)}%${x.s.parts < 2 ? ' <span class="mut">（片方だけ）</span>' : ''}</td><td class="n">${j ? sg(x.s.p - sc[j - 1].s.p) : ''}</td></tr>`).join('') + '</table>'
+    : `<p class="mut">${have.length < el.length ? '読み込み中…' : '日付のある新しい6つの模試に、この学生の答えはありません。'}</p>`);
+  h += askBoxHtml(u);
+  h += '<div class="lgw">' + studyLogHtml(u) + '</div>';
   const pg = {};
   Object.values(LOGALL[u] || {}).filter(l => l.ev === 'kq' && l.paper).forEach(l => { const y = String(l.qid).split('-')[0], k = (l.on || day(l.at)) + '|' + y; const o = pg[k] || (pg[k] = { n: 0, ok: 0, at: l.at }); o.n++; if (l.ok) o.ok++; });
   const pk = Object.keys(pg).sort().reverse();
   if (pk.length) h += '<h3>紙で解いて入れた分</h3><table><tr><th>解いた日</th><th>回</th><th class="n">問題</th><th class="n">正解</th><th>入れた日</th></tr>' + pk.map(k => { const [d, y] = k.split('|'), o = pg[k]; return `<tr><td>${esc(d)}</td><td>第${esc(y)}回</td><td class="n">${o.n}</td><td class="n">${o.ok}（${pct(o.ok, o.n)}%）</td><td>${md(o.at)}</td></tr>`; }).join('') + '</table>';
   const as = Object.entries(ASG[u] || {});
   if (as.length) h += '<h3>課題</h3><ul>' + as.map(([, a]) => { const pd = (a.pages || []).filter(id => R.pages[id] && R.pages[id].complete).length; return `<li>${esc(a.title)}（${a.at ? md(a.at) : ''}${a.due ? '・' + esc(a.due) + 'まで' : ''}）回 ${pd} / ${(a.pages || []).length}</li>`; }).join('') + '</ul>';
-  $('#detail').innerHTML = h;
+  h += `<p class="mut">${TIME_NOTE}</p>`;
+  box.innerHTML = h;
+  nav();
+  const sp = $('#sPer'); if (sp) sp.onclick = e => { const b = e.target.closest('[data-n]'); if (b) { SV.per = +b.dataset.n; renderStu(); } };
+  askBind();
   studyLogBind(u);
-  secTreeBind($('#detail'), () => detail(u), id => showKx(id));
-  $('#detail').scrollIntoView({ behavior: 'smooth' });
+  const sd = $('#sSec'); sd.ontoggle = () => { window._sopen = sd.open; };
+  secTreeBind(box, renderStu, id => showKx(id));
 }
 
 // ===== 伸び（模試の前後） =====
@@ -393,7 +510,7 @@ function renderGain() {
   const opt = sel => el.map(e => `<option value="${esc(e.k)}" ${e.k === sel ? 'selected' : ''}>${esc(e.k)}${e.date ? '（' + esc(e.date) + '）' : ''}</option>`).join('');
   const gakus = Array.from(new Set(Object.values(STU).map(s => s.gakunen).filter(Boolean))).sort();
   const g = window._gain || {};
-  $('#tab-gain').innerHTML = phead('trend', '学生を見る', '伸び（模試の前後）', '前と後の2つの模試の点を比べ、そのあいだの基礎学習の取り組みで分けます。両方の模試を午前・午後とも出した学生だけを数えます。', '') + `
+  $('#gainBox').innerHTML = '<p class="mut">前と後の2つの模試の点を比べ、そのあいだの基礎学習の取り組みで分けます。両方の模試を午前・午後とも出した学生だけを数えます。</p>' + `
   <div class="card">
     <div class="row"><label>前の模試 <select id="gA"><option value="">選ぶ</option>${opt(g.a)}</select></label></div>
     <div class="row"><label>後の模試 <select id="gB"><option value="">選ぶ</option>${opt(g.b)}</select></label></div>

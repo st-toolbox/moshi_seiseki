@@ -68,6 +68,7 @@ async function enter() {
   db.ref('ippo/assign/' + UID).on('value', s => { ASSIGN = s.val() || {}; if (curTab() === 'home') renderHome(); });
   // 先生に質問（先生が学生の画面を見る時は出さない）
   if (!TEACHER) {
+    get('ippo/rank').then(r => { RANK = r; if (curTab() === 'rec') renderRec(); }).catch(() => {});
     ASK = { q: {}, d: {} };
     db.ref('ippo/ask/' + UID).on('value', s => { ASK.q = s.val() || {}; askRefresh(); });
     db.ref('ippo/askdone/' + UID).on('value', s => { ASK.d = s.val() || {}; askRefresh(); });
@@ -91,14 +92,20 @@ function log(o) {
 }
 
 // 時間：見えていて手を動かしている間だけ数える（手が止まった間は2分まで）
+// 12/01 直し：前は tAct と tFlush が呼び合い、5分たまると止まらなくなって（スタックあふれ）時間が残らなかった
+//   ＝足すのは tAdd だけ・送るのは tFlush だけ。送る間隔は3分（スマホで閉じたときに失う分を減らす）
 const T = { page: null, acc: 0, lastAct: 0 };
-function tAct() {
+function tAdd() {
   const n = Date.now();
-  if (T.page && !document.hidden && T.lastAct) T.acc += Math.min((n - T.lastAct) / 1000, 120);
+  if (T.page && !document.hidden && T.lastAct) T.acc += Math.min(Math.max(n - T.lastAct, 0) / 1000, 120);
   T.lastAct = n;
-  if (T.acc >= 300) tFlush();
 }
-function tFlush() { tAct(); if (T.page && T.acc >= 5) log({ ev: 'time', page: T.page, sec: Math.round(Math.min(T.acc, 1800)) }); T.acc = 0; }
+function tAct() { tAdd(); if (T.acc >= 180) tFlush(true); }
+function tFlush(added) {
+  if (added !== true) tAdd();
+  const s = Math.round(Math.min(T.acc, 1800)); T.acc = 0;
+  if (T.page && s >= 5) try { log({ ev: 'time', page: T.page, sec: s }); } catch (e) { console.warn(e); }
+}
 function tStart(p) { if (T.page === p) return; tFlush(); T.page = p; T.acc = 0; T.lastAct = Date.now(); }
 function tStop() { tFlush(); T.page = null; }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { tFlush(); T.lastAct = 0; } else T.lastAct = Date.now(); });
@@ -308,7 +315,7 @@ async function openPage(id) {
     };
     fr.srcdoc = html;
     log({ ev: 'open', page: id });
-    tStart(id);
+    try { tStart(id); } catch (e) { console.warn('時間を数えられませんでした', e); }
   } catch (e) { fr.srcdoc = '<p style="font-family:sans-serif;padding:20px">読み込めませんでした：' + esc(e.message) + '</p>'; }
 }
 function closeViewer() {
@@ -739,6 +746,33 @@ function drawQuiz() {
   });
 }
 
+// ===== みんなの中の自分（12/01）=====
+// 先生が先生の画面を開いたときに ippo/rank へ「名前なしの値の並び」を置く。自分の値は同じ時点・同じ式でここで出し、並びから1つ外して比べる。
+// 他の人の名前・値の持ち主は分からない。10人以上＝順位と上位％・5〜9人＝上位何割だけ・4人以下＝出さない・自分が0＝出さない。
+let RANK = null, RKP = 'd7';
+function rankHtml() {
+  if (TEACHER) return '';
+  const head = '<h2>みんなの中の自分</h2>';
+  if (!RANK || !RANK.at || !RANK.d7) return head + '<p class="mut">先生が集計すると、ここに出ます。</p>';
+  const mine = rankVals(LOGS, META, RANK.at), P = RANK[RKP] || {}, M = mine[RKP];
+  const one = (k, unit) => {
+    const arr = (P[k] || []).slice(), v = M[k], i = arr.indexOf(v);
+    if (i >= 0) arr.splice(i, 1);
+    const o = rankOf(v, arr), lab = RANK_KEYS[k], vt = unit === '分' ? hm(v * 60) : v + unit;
+    const N = Math.min(o.n, RANK.n || o.n);  // 並びの長さと集計した人数の少ない方で人数を判定する
+    let t;
+    if (!v) t = '<span class="mut">まだ記録がありません</span>';
+    else if (N < 5) t = '<span class="mut">人数が少ないので、順位は出しません</span>';
+    else if (N < 10) t = o.top <= 50 ? `<b>上位 ${Math.ceil(o.top / 10)} 割</b>` : '<b>真ん中より後ろ</b>';
+    else t = `<b>${o.n}人中 ${o.r}位</b>（上位 ${o.top}%）`;
+    return `<div class="rkrow"><div><span class="lab">${lab}</span><span class="num">あなた ${vt}</span><br>${t}</div>${v && N >= 5 ? distSvg(arr.concat([v]), v, unit) : ''}</div>`;
+  };
+  return head + `<div class="row"><span class="seg" id="rkPer"><button data-p="d7" class="${RKP === 'd7' ? 'on' : ''}">この7日</button><button data-p="all" class="${RKP === 'all' ? 'on' : ''}">これまで全部</button></span>
+    <span class="mut">${md(RANK.at)} ${pad(new Date(RANK.at).getHours())}:${pad(new Date(RANK.at).getMinutes())} 時点（先生が集計した時）・${RANK.n}人の中で。ほかの人の名前は出ません。</span></div>
+    <div class="grid2 rkbox"><div class="card"><h3>基礎学習</h3>${one('it', '分')}${one('is', '歩')}</div><div class="card"><h3>過去問</h3>${one('kt', '分')}${one('kn', '問')}</div></div>
+    <p class="mut">柱＝その範囲に入る人数。順位は人と比べるためでなく、自分のペースの目安です。時間は答えた記録の間隔からの目安を含みます。</p>`;
+}
+
 // ===== 記録・分析 =====
 function renderRec() {
   if (!SEC.ready && !renderRec.wait) { renderRec.wait = 1; kqEvery().then(() => { renderRec.wait = 0; if (curTab() === 'rec') renderRec(); }).catch(() => { renderRec.wait = 0; }); }
@@ -748,10 +782,9 @@ function renderRec() {
     <div class="card"><div class="lab">時間</div><div class="big">${hm(R.time)}</div></div>
     <div class="card"><div class="lab">過去問（初めの正解）</div><div class="big">${R.nKq}<small>問</small></div><span class="mut">${pct(R.okKq, R.nKq)}%・うち紙 ${R.nPaper}</span></div>
     <div class="card"><div class="lab">基礎学習の歩（初めの正解）</div><div class="big">${R.nStep}</div><span class="mut">${pct(R.okStep, R.nStep)}%</span></div></div>`;
-  const N = 21, today = new Date(day(Date.now()) + 'T00:00:00').getTime();
-  const ds = Array.from({ length: N }, (_, i) => day(today - (N - 1 - i) * 864e5));
-  const mx = Math.max(1, ...ds.map(d => R.days[d] || 0));
-  h += '<h2>この3週間（1日の時間）</h2><div class="days">' + ds.map(d => `<div class="${R.days[d] ? '' : 'z'}" style="height:${Math.max(2, (R.days[d] || 0) * 100 / mx)}%" title="${d} ${hm(R.days[d] || 0)}"></div>`).join('') + `</div><div class="dlab"><span>${md(today - (N - 1) * 864e5)}</span><span>今日</span></div>`;
+  const ds = dayList(21);
+  h += `<h2>この3週間（1日の時間）${gleg()}</h2>` + gbars(ds, d => R.tday[d], 'sec');
+  h += rankHtml();
   h += '<h2>過去問：科目 → 章 → 節</h2>' + secTreeHtml(R);
   h += '<div><div>';
   h += '<h2>基礎学習：科目ごと</h2><table><tr><th>科目</th><th class="n">終わった回</th><th class="n">進み</th><th class="n">初めの正解</th><th class="n">時間</th></tr>';
@@ -759,7 +792,8 @@ function renderRec() {
     const s = META.S[k], r = R.subj[k];
     h += `<tr><td>${esc(s.name)}</td><td class="n">${r.pagesDone} / ${s.pages.length}</td><td class="n">${pct(r.done, s.total)}%</td><td class="n">${r.n ? pct(r.ok, r.n) + '%' : '—'}</td><td class="n">${r.time ? hm(r.time) : '—'}</td></tr>`;
   });
-  h += '</table></div></div><p class="mut">「初めの正解」＝その問題・歩に初めて答えたときに正解だった割合。もう一度答えても変わりません。</p>';
+  h += '</table></div></div><p class="mut">「初めの正解」＝その問題・歩に初めて答えたときに正解だった割合。もう一度答えても変わりません。「時間」＝画面で手を動かしていた時間と、答えた記録の間隔（1つ3分まで）の大きい方。12月より前は時計の不具合で時間が残りにくかったので、間隔から見積もった分を含みます。</p>';
   $('#tab-rec').innerHTML = h;
+  const rp = $('#rkPer'); if (rp) rp.onclick = e => { const b = e.target.closest('[data-p]'); if (b) { RKP = b.dataset.p; renderRec(); } };
   secTreeBind($('#tab-rec'), renderRec, id => { KS.sel = id; KS.f = 'all'; KS.subj = ''; KS.year = ''; KS.list = []; KS.lim = 300; location.hash = 'kq/all'; });
 }

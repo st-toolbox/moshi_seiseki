@@ -81,6 +81,103 @@ function buildMeta(index) {
 //   ev: open（回を開いた）／time（見えていて手を動かしていた秒）／step（歩か回の中の過去問に答えた）／unsure（わからないの印）
 //       exit_hit・exit_miss（回の終わりの過去問の結果）／kq（過去問の画面で答えた・paper:1＝紙で解いて入れた・on＝解いた日）／quiz（小テスト）
 // 同じ歩に何度答えても「初め」と「最後」を持つ（正答率は初めの答えで数える）
+//
+// ===== 時間の数え方（12/01）=====
+// 2026-12-01 まで、学生の画面の時計は1つの画面で5分たまると止まる不具合があり、time の記録は実際の2割ほどしか残っていない。
+// そこで時間は「記録された time」と「答えた記録の間隔」の大きい方で数える（先生と学生で同じ数え方）。
+//  ・30分あいたら別のまとまり。まとまりの中で、答えた記録と次の記録の間隔を1つ3分までで足す（考えていた時間の目安）
+//  ・置き場（基礎学習の回ごと／過去問／小テスト／ほか）ごとに、記録された time・間隔の和・（過去問は）問題を解くの時計 のいちばん大きい値を取る
+//  ・紙で解いて入れた分は解いた時間が分からないので、時間には入れない（数には入れる）
+const GAP_MAX = 180, SESS_GAP = 30 * 60e3;
+const tBucket = l => {
+  const e = l.ev;
+  if ((e === 'step' || e === 'unsure' || e === 'exit_hit' || e === 'exit_miss') && l.page) return 'p:' + l.page;
+  if (e === 'kq') return l.paper ? null : 'kq';
+  if (e === 'drill') return 'kq';
+  if (e === 'quiz') return 'quiz';
+  return null;  // open・exit・ask・kqmark など＝答えていない記録
+};
+const tPageB = p => (!p ? 'etc' : p === 'kq' || p === 'drill' ? 'kq' : p === 'quiz' ? 'quiz' : p === 'paper' ? 'etc' : 'p:' + p);
+const tKind = b => b.indexOf('p:') === 0 ? 'ippo' : b === 'kq' ? 'kq' : 'etc';
+// arr＝時刻順の記録。R に time（秒・推定込み）・timeRec（記録された秒）・tEst（推定で増えた）・tIppo・tKq・days[日]・tday[日]={ippo,kq}・cday[日]={ippo,kq}・pages[回].time を入れる
+function timeEst(arr, R) {
+  R.time = 0; R.timeRec = 0; R.tEst = false; R.tIppo = 0; R.tKq = 0; R.tday = {}; R.cday = {}; R.sess = [];
+  const td = d => R.tday[d] || (R.tday[d] = { ippo: 0, kq: 0 }), cd = d => R.cday[d] || (R.cday[d] = { ippo: 0, kq: 0 });
+  let S = null;
+  const close = () => {
+    if (!S) return;
+    let tot = 0;
+    const by = {};
+    Object.keys(S.b).forEach(b => {
+      const o = S.b[b], v = Math.max(o.rec, o.gap, o.dr);
+      if (v > o.rec + 30) R.tEst = true;
+      by[b] = v; tot += v; R.timeRec += o.rec;
+      const k = tKind(b), d = day(S.start);
+      if (k === 'ippo') { R.tIppo += v; td(d).ippo += v; if (R.pages) { const p = R.pages[b.slice(2)]; if (p) p.time += v; } }
+      else if (k === 'kq') { R.tKq += v; td(d).kq += v; }
+      R.days[d] = (R.days[d] || 0) + v;
+    });
+    R.time += tot;
+    R.sess.push({ start: S.start, end: S.end, sec: tot, rec: S.rec, by });
+    S = null;
+  };
+  let prev = null;
+  for (const l of arr) {
+    if (!S || l.at - S.end > SESS_GAP) { close(); S = { start: l.at, end: l.at, b: {}, rec: 0 }; prev = null; }
+    S.end = l.at;
+    const ob = b => S.b[b] || (S.b[b] = { rec: 0, gap: 0, dr: 0 });
+    if (l.ev === 'time') { const s = Math.min(+l.sec || 0, 1800); ob(tPageB(l.page)).rec += s; S.rec += s; continue; }
+    const b = tBucket(l);
+    if (l.ev === 'drill') ob('kq').dr += Math.min(+l.sec || 0, 7200);
+    if (prev) { const bb = b || tBucket(prev); if (bb) ob(bb).gap += Math.min((l.at - prev.at) / 1000, GAP_MAX); }
+    prev = l;
+    // 数（日ごと）：基礎学習＝答えた歩と回の中の過去問・過去問＝答えた問題（紙は解いた日）
+    if (l.ev === 'step') cd(day(l.at)).ippo++;
+    else if (l.ev === 'kq') cd(l.paper && l.on ? l.on : day(l.at)).kq++;
+  }
+  close();
+  return R;
+}
+// 順位に使う値（先生が集計して ippo/rank に名前なしで置く・学生は自分の分を同じ式で出す）
+// d7＝at の前7日・all＝全部。it/kt＝基礎学習/過去問の時間（分）・is/kn＝基礎学習で答えた歩/過去問で解いた問題（初めの1回）
+function rankVals(logs, META, at) {
+  const f = R => ({ it: Math.round(R.tIppo / 60), is: R.nStep, kt: Math.round(R.tKq / 60), kn: R.nKq });
+  return { d7: f(summarize(logs, META, at - 7 * 864e5, at)), all: f(summarize(logs, META, 0, at)) };
+}
+const RANK_KEYS = { it: '基礎学習の時間', is: '基礎学習で答えた歩', kt: '過去問の時間', kn: '過去問で解いた問題' };
+// 自分の値 v が、ほかの人の値（自分を1つ外した配列 others）の中で何位か
+function rankOf(v, others) {
+  const n = others.length + 1, above = others.filter(x => x > v).length;
+  return { n, r: above + 1, top: Math.max(1, Math.ceil((above + 1) * 100 / n)) };
+}
+// 分布の図（区切った柱・自分の所に印）。vals＝全員の値・v＝自分
+function distSvg(vals, v, unit) {
+  const mx = Math.max(1, ...vals, v), K = 8, w = 320, h = 70, bw = w / K;
+  const cnt = Array(K).fill(0), bin = x => Math.min(K - 1, Math.floor(x * K / (mx + 1e-9)));
+  vals.forEach(x => cnt[bin(x)]++);
+  const cm = Math.max(1, ...cnt), mb = bin(v);
+  let s = `<svg class="rkdist" viewBox="0 0 ${w} ${h + 30}" role="img" aria-label="みんなの分布と自分の位置">`;
+  cnt.forEach((c, i) => { const bh = c ? Math.max(3, c * h / cm) : 0; s += `<rect x="${i * bw + 2}" y="${h - bh}" width="${bw - 4}" height="${bh}" class="${i === mb ? 'me' : ''}"/>`; });
+  const mxL = unit === '分' ? (mx >= 60 ? Math.round(mx / 60 * 10) / 10 + '時間' : mx + '分') : mx + unit;
+  s += `<line x1="0" y1="${h}" x2="${w}" y2="${h}" class="ax"/><text x="0" y="${h + 14}">0</text><text x="${w}" y="${h + 14}" text-anchor="end">${mxL}</text>`;
+  const mx2 = mb * bw + bw / 2;
+  s += `<text x="${mx2}" y="${h + 27}" text-anchor="middle" class="me">▲ あなた</text></svg>`;
+  return s;
+}
+// 日ごとの積み上げ棒（基礎学習＝濃い色・過去問＝明るい色）。vals(d)→{ippo,kq}・unit＝'sec'（時間）か ''（数）
+function dayList(N, end) { const t = new Date(day(end || Date.now()) + 'T00:00:00').getTime(); return Array.from({ length: N }, (_, i) => day(t - (N - 1 - i) * 864e5)); }
+function gbars(ds, vals, unit, mini) {
+  const V = ds.map(d => vals(d) || { ippo: 0, kq: 0 }), mx = Math.max(1, ...V.map(o => (o.ippo || 0) + (o.kq || 0)));
+  const f = x => unit === 'sec' ? hm(x) : Math.round(x) + '';
+  const cols = V.map((o, i) => { const a = o.ippo || 0, b = o.kq || 0;
+    return `<div title="${md(new Date(ds[i] + 'T00:00:00'))}　基礎学習 ${f(a)}・過去問 ${f(b)}">${b ? `<i class="gk" style="height:${b * 100 / mx}%"></i>` : ''}${a ? `<i class="gi" style="height:${a * 100 / mx}%"></i>` : ''}</div>`; }).join('');
+  if (mini) return `<span class="gbars mini">${cols}</span>`;
+  const top = unit === 'sec' ? hm(mx) : mx;
+  const step = ds.length > 14 ? 7 : ds.length > 7 ? 2 : 1;
+  const lab = ds.map((d, i) => `<span>${(ds.length - 1 - i) % step === 0 ? md(new Date(d + 'T00:00:00')) : ''}</span>`).join('');
+  return `<div class="gbw"><span class="gmax">${top}</span><div class="gbars">${cols}</div><div class="glab">${lab}</div></div>`;
+}
+const gleg = () => '<span class="gleg"><i class="gi"></i>基礎学習<i class="gk"></i>過去問</span>';
 function summarize(logs, META, from, to) {
   from = from || 0; to = to || Infinity;
   const R = { time: 0, days: {}, last: 0, first: 0, pages: {}, kq: {}, quiz: {}, ev: 0, lastPage: null, lastOpen: 0, nPaper: 0 };
@@ -97,12 +194,7 @@ function summarize(logs, META, from, to) {
     R.last = l.at;
     const d = day(l.at);
     if (R.days[d] == null) R.days[d] = 0;
-    if (l.ev === 'time') {
-      const s = Math.min(+l.sec || 0, 1800);
-      R.time += s; R.days[d] += s;
-      if (l.page && l.page !== 'kq' && l.page !== 'quiz') pg(l.page).time += s;
-      continue;
-    }
+    if (l.ev === 'time') continue;  // 時間はあとで timeEst がまとめて数える
     if (l.ev === 'open' && l.page) { const p = pg(l.page); p.opened++; p.last = l.at; R.lastPage = l.page; R.lastOpen = l.at; continue; }
     if (l.ev === 'step' && l.page) {
       const p = pg(l.page), st = String(l.step);
@@ -128,6 +220,7 @@ function summarize(logs, META, from, to) {
     if (l.ev === 'kq') { addK(l.qid, l, l.paper ? 'paper' : 'kq'); if (l.paper) R.nPaper++; continue; }
     if (l.ev === 'quiz' && l.qid) { const q = R.quiz[l.qid] || (R.quiz[l.qid] = { first: !!l.ok, n: 0 }); q.n++; q.ok = !!l.ok; }
   }
+  timeEst(arr, R);
   // 回ごと・科目ごとの数
   R.nStep = 0; R.okStep = 0; R.done = 0; R.pagesDone = 0; R.subj = {};
   if (META) {

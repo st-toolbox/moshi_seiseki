@@ -784,3 +784,60 @@ table.sect td.sn{padding-left:1.6em}
 .sm{font-size:12px}td.sp3{font-size:12.5px}
 @media (max-width:640px){table.sect th:nth-child(4),table.sect td:nth-child(4),table.sect th:nth-child(5),table.sect td:nth-child(5){display:none}table.sect td,table.sect th{padding:5px 4px}.sbar{width:70px}.stree .ss>summary b{min-width:0;width:100%}}
 @media print{.stree .ss{break-inside:avoid}.secv .seg{display:none}.stree details:not([open])>table{display:none}}
+
+/* ===== 日ごとの棒・全体の一覧・順位（12/01）===== */
+.gbw{position:relative;margin:6px 0 4px;padding-left:44px}
+.gmax{position:absolute;left:0;top:0;font:11px var(--n);color:var(--mute)}
+.gbars{display:flex;gap:3px;align-items:flex-end;height:110px;border-bottom:1px solid var(--line)}
+.gbars>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
+.gbars i{display:block;width:100%}
+.gbars i.gi,.gleg i.gi{background:var(--acc)}
+.gbars i.gk,.gleg i.gk{background:#e9a23b}
+.gbars.mini{display:inline-flex;height:22px;width:98px;gap:1px;vertical-align:middle;border-bottom:1px solid var(--line2)}
+.glab{display:flex;gap:3px;font:10px var(--n);color:var(--mute)}
+.glab span{flex:1;text-align:center;white-space:nowrap;overflow:visible;min-width:0}
+.gleg{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:400;color:var(--sub);margin-left:10px}
+.gleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-left:6px}
+.ovchart .row{gap:8px;flex-wrap:wrap;align-items:center}
+.ovbar{gap:8px;align-items:center;flex-wrap:wrap}
+.ovt{border-collapse:collapse;font-size:12.5px;width:100%}
+.ovt th{font-size:11px;font-weight:600;color:var(--sub);vertical-align:bottom;white-space:nowrap}
+.ovt th.grp{text-align:center;border-bottom:1px solid var(--line)}
+.ovt th.srt{cursor:pointer;user-select:none}
+.ovt th.srt:hover,.ovt th.srt.on{color:var(--acc)}
+.ovt td{vertical-align:middle;white-space:nowrap}
+.ovt td.nm{font-weight:600}
+.ovt td.mb{padding:2px 6px}
+.ovt tr.stuck td{background:#fdf1e4}
+.ovt .warnc{color:var(--warn);font-weight:700}
+.ovt .sm,.stuckk,.lowk{font-size:11px}
+.stuckk{background:#fdf1e4;padding:0 4px}
+td.low,.lowk{color:var(--ng);font-weight:700}
+.ovt b.up{color:var(--ok)} .ovt b.dn{color:var(--ng)}
+.hotc{color:#fff;background:var(--ng);border-radius:9px;padding:0 7px;font-size:11px}
+.est{font-size:10px;border:1px solid var(--line);border-radius:3px;padding:0 3px;margin-left:4px;color:var(--sub)}
+.stuh{margin-top:14px}
+.stug h3{margin:4px 0}
+.rkbox h3{margin:0 0 6px}
+.rkrow{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line2);flex-wrap:wrap}
+.rkrow:first-of-type{border-top:0}
+.rkrow .lab{display:block;font-size:12px;color:var(--sub)}
+.rkrow .num{font-size:13px}
+.rkdist{width:220px;max-width:100%;height:auto}
+.rkdist rect{fill:#cfd3ea}.rkdist rect.me{fill:var(--acc)}
+.rkdist .ax{stroke:var(--line)}
+.rkdist text{font:11px var(--n);fill:var(--mute)}.rkdist text.me{fill:var(--acc);font-weight:700}
+@page land{size:A4 landscape;margin:8mm}
+@media print{
+  .gbars i.gi,.gbars i.gk,.gleg i,.ovt tr.stuck td,.stuckk,.hotc,.rkdist rect{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .tch #tab-all{page:land}
+  .tch #tab-all .phero,.tch #tab-all .askbox,.tch #tab-all .ovbar{display:none!important}
+  .tch #tab-all .ovchart{padding:4px 8px;margin:0 0 4px}
+  .tch #tab-all .ovchart .seg{display:none}
+  .tch #tab-all .gbars{height:60px}
+  .ovt{font-size:9.5px}.ovt th{font-size:8.5px}.ovt td,.ovt th{padding:1px 3px}
+  .ovt tr{break-inside:avoid}
+  .gbars.mini,.tch #tab-all .gbars.mini{height:14px;width:70px}
+  .tch .top,.tch .side{display:none!important}
+  .tw{overflow:visible!important}
+}
