@@ -128,21 +128,15 @@
       years, subj, lo: Math.max(0, +$('rLo').value || 0), hi: Math.min(100, $('rHi').value === '' ? 100 : +$('rHi').value),
       img: $('cImg').checked, sp: $('cSp').checked, n: Math.max(1, Math.min(200, +$('nTotal').value || 0)),
       dist: $('dist').value, pri: $('pri').value, order: $('order').value, shuf: $('shuf').value === '1', manual,
-      kw: $('kw').value.trim(), kwAll: $('kwMode').value === 'all',
       secs: [...document.querySelectorAll('#secTree .chip.on[data-sk]')].map(e => e.dataset.sk),
     };
   }
   // 科目以外の条件に合う問題
-  // キーワード：全角半角・大文字小文字をそろえて、問題文・文・選択肢から探す
-  const norm = s => String(s || '').normalize('NFKC').toLowerCase();
-  const qText = q => q._tx || (q._tx = norm([q.t, q.raw, ...(q.st || []), ...(q.c || [])].join('\n')));
-  const kwTerms = c => norm(c.kw || '').split(/\s+/).filter(Boolean);
   const secKeys = q => (SEC.map[q.k] || []).map(m => m.join('|'));
-  // 節以外の条件（回・図・採点除外・正答率・キーワード）に合う問題
+  // 節以外の条件（回・図・採点除外・正答率）に合う問題
   function prePool(c) {
-    const ys = new Set(c.years), kws = kwTerms(c);
-    return ALL.filter(q => ys.has(q.y) && (c.img || !q.im) && (c.sp || !special(q)) && (q.r == null ? (c.lo <= 0 && c.hi >= 100) : (q.r >= c.lo && q.r <= c.hi))
-      && (!kws.length || (c.kwAll ? kws.every(w => qText(q).includes(w)) : kws.some(w => qText(q).includes(w)))));
+    const ys = new Set(c.years);
+    return ALL.filter(q => ys.has(q.y) && (c.img || !q.im) && (c.sp || !special(q)) && (q.r == null ? (c.lo <= 0 && c.hi >= 100) : (q.r >= c.lo && q.r <= c.hi)));
   }
   // 科目以外の条件に合う問題（章・節を選んでいれば、その節に紐づく問題だけ）
   function basePool(c) {
@@ -221,9 +215,8 @@
   }
   // 章・節の木：数（節以外の条件と科目に合う問題）・章の選び具合・畳んだ見出しの要約
   function renderSecCounts(c) {
-    const kws = kwTerms(c), ns = (c.secs || []).length;
-    $('detSum').textContent = !kws.length && !ns ? '使っていない'
-      : [kws.length ? `キーワード「${c.kw}」` : '', ns ? `${ns}節` : ''].filter(Boolean).join('・') + 'で絞っている';
+    const ns = (c.secs || []).length;
+    $('detSum').textContent = ns ? `${ns}節で絞っている` : '使っていない';
     if (!SEC.ok) return;
     const sj = new Set(c.subj), cnt = {};
     prePool(c).filter(q => sj.has(q.s)).forEach(q => {
@@ -243,7 +236,7 @@
     });
   }
   function initSecTree(d) {
-    if (!d || !d.subj) { $('secTree').innerHTML = '<span class="hint">節の表を読めない（章・節では選べない。キーワードは使える）</span>'; return; }
+    if (!d || !d.subj) { $('secTree').innerHTML = '<span class="hint">節の表を読めない（章・節では選べない）</span>'; return; }
     SEC.S = d.subj; SEC.map = d.map || {}; SEC.ok = true;
     SEC.S.forEach(s => { SEC.by[s.id] = s; s.C = {}; s.ch.forEach(ch => { s.C[ch.n] = ch; ch.T = {}; ch.sec.forEach(([n, nm]) => ch.T[n] = nm); }); });
     $('secTree').innerHTML = SEC.S.map(s => `<details data-sid="${esc(s.id)}"><summary data-cnt="${esc(s.id)}">${esc(s.name)} <span class="c">0</span><span class="hint sel-n"></span></summary>`
@@ -281,7 +274,6 @@
         renderCondCounts(); return;
       }
       if (t.id === 'secNone') { document.querySelectorAll('#secTree .chip.on').forEach(x => x.classList.remove('on')); renderCondCounts(); return; }
-      if (t.id === 'kwClear') { $('kw').value = ''; renderCondCounts(); return; }
       const chip = t.closest('#years .chip, #subjects .chip');
       if (chip) { chip.classList.toggle('on'); renderCondCounts(); return; }
       if (t.dataset.yq) {
@@ -292,7 +284,7 @@
       else if (t.dataset.gq) { document.querySelectorAll(`#subjects [data-g="${t.dataset.gq}"] .chip`).forEach(el => el.classList.toggle('on', t.dataset.on === '1')); renderCondCounts(); }
       else if (t.dataset.rq) { const [a, b] = t.dataset.rq.split(','); $('rLo').value = a; $('rHi').value = b; renderCondCounts(); }
     });
-    ['rLo', 'rHi', 'cImg', 'cSp', 'dist', 'nTotal', 'kw', 'kwMode'].forEach(id => $(id).addEventListener('input', renderCondCounts));
+    ['rLo', 'rHi', 'cImg', 'cSp', 'dist', 'nTotal'].forEach(id => $(id).addEventListener('input', renderCondCounts));
     $('subjects').addEventListener('input', renderCondCounts);
     $('btnMake').onclick = () => makeDraft();
     $('btnReroll').onclick = () => makeDraft(true);
@@ -305,10 +297,9 @@
     document.querySelectorAll('#subjects .mq').forEach(el => el.value = (c.manual || {})[el.dataset.s] || '');
     $('rLo').value = c.lo; $('rHi').value = c.hi; $('cImg').checked = c.img; $('cSp').checked = c.sp; $('nTotal').value = c.n;
     $('dist').value = c.dist; $('pri').value = c.pri; $('order').value = c.order; $('shuf').value = c.shuf ? '1' : '0';
-    $('kw').value = c.kw || ''; $('kwMode').value = c.kwAll ? 'all' : 'any';
     const ss = new Set(c.secs || []);
     document.querySelectorAll('#secTree .chip[data-sk]').forEach(el => el.classList.toggle('on', ss.has(el.dataset.sk)));
-    if (c.kw || ss.size) $('detCard').open = true;
+    if (ss.size) $('detCard').open = true;
     renderCondCounts();
   }
 
@@ -333,7 +324,7 @@
     const sb = c.subj.length >= nSub ? '全科目' : c.subj.length <= 4 ? c.subj.join('・') : `${c.subj.slice(0, 3).join('・')} ほか${c.subj.length - 3}科目`;
     const rt = c.lo <= 0 && c.hi >= 100 ? '' : `／正答率${c.lo}〜${c.hi}％`;
     const od = { new: '新しい回から', old: '古い回から', subj: '科目ごと', random: 'ランダム', easy: '易しい順', hard: '難しい順' }[c.order];
-    const dt = (c.secs && c.secs.length ? '／' + secLabel(c) : '') + (c.kw ? `／キーワード「${c.kw}」${c.kwAll ? '（全部）' : ''}` : '');
+    const dt = (c.secs && c.secs.length ? '／' + secLabel(c) : '');
     return `${yr}／${sb}${dt}${rt}／${od}${c.shuf ? '／選択肢ランダム' : ''}`;
   }
   // 名前を入れなかったときの名前（回・科目・正答率の幅・問題数）
@@ -343,8 +334,7 @@
     const nSub = document.querySelectorAll('#subjects .chip').length;
     const sb = c.subj.length >= nSub ? '全科目' : c.subj.length <= 2 ? c.subj.join('・') : `${c.subj[0]}ほか${c.subj.length - 1}科目`;
     const rt = c.lo <= 0 && c.hi >= 100 ? '' : ` 正答率${c.lo}〜${c.hi}％`;
-    const sl = secLabel(c), kw = c.kw ? `「${c.kw}」` : '';
-    return `${yr} ${sl || sb}${kw ? ' ' + kw : ''}${rt} ${n}問`;
+    return `${yr} ${secLabel(c) || sb}${rt} ${n}問`;
   }
   function renderDraft() {
     $('draftCard').style.display = '';
