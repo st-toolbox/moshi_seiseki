@@ -305,16 +305,20 @@
     unloading();
     await examChanged();
   }
-  // この模試で使う用紙の見本（模試の名前にネクサスがあれば業者の用紙・それ以外は学校の用紙）
+  // この模試で使う用紙の見本（模試の名前にネクサス・国試塾があれば業者の用紙・それ以外は学校の用紙）
   function renderUse() {
     const ex = currentExamName(), box = $('psUse');
     if (!ex) { box.hidden = true; box.innerHTML = ''; return; }
     const NX = window.OMR_LAYOUT_NEXUS, nx = /ネクサス/.test(ex) && NX && NX.svg;
+    const KJ = window.OMR_LAYOUT_KOKUSHIJUKU, kj = !nx && /国試塾/.test(ex) && KJ && KJ.svg;
     const fig = (svg, cap) => `<figure title="押すと大きくなる"><div>${svg}</div><figcaption>${cap}</figcaption></figure>`;
-    box.innerHTML = nx
+    box.innerHTML = kj
+      ? `<div class="ps-use-tx"><b class="t">この模試で使う用紙：国試塾の用紙</b>業者から届いた用紙をそのまま使う（こちらでは刷らない）。午前（ピンク）は縦に25問ずつ4列、午後（青）は横に25問ずつ4段。左の端の黒い目印で位置を合わせるので、<b>用紙の左の端まで写す</b>。番号の欄は国試塾の番号なので、取り込むときに学生を選ぶ。<br>学校の用紙（<a data-go="1">マークシート印刷</a>で刷った用紙）・ネクサスの用紙で受けた分も読める。</div>
+         <div class="ps-use-im">${fig(KJ.svg('AM'), '午前（問1〜100）')}${fig(KJ.svg('PM'), '午後（問101〜200）')}</div>`
+      : nx
       ? `<div class="ps-use-tx"><b class="t">この模試で使う用紙：ネクサスの用紙</b>業者から届いた用紙をそのまま使う（こちらでは刷らない）。午前は横組み（20問ずつ5段）、午後は縦組み（25問ずつ4列）。番号の欄はネクサスの番号なので、取り込むときに学生を選ぶ。<br>学校の用紙（<a data-go="1">マークシート印刷</a>で刷った用紙）で受けた分も読める。</div>
          <div class="ps-use-im">${fig(NX.svg('AM'), '午前（問1〜100）')}${fig(NX.svg('PM'), '午後（問101〜200）')}</div>`
-      : `<div class="ps-use-tx"><b class="t">この模試で使う用紙：学校の用紙</b><a data-go="1">マークシート印刷</a>で刷った用紙（四隅に■・左右に目印・右上に午前／午後）。学籍番号の欄から学生を自動で選び、午前・午後も用紙から判定する。<br>ほかの形の用紙は読めない（読めるのはこの用紙とネクサスの用紙だけ）。</div>
+      : `<div class="ps-use-tx"><b class="t">この模試で使う用紙：学校の用紙</b><a data-go="1">マークシート印刷</a>で刷った用紙（四隅に■・左右に目印・右上に午前／午後）。学籍番号の欄から学生を自動で選び、午前・午後も用紙から判定する。<br>ほかの形の用紙は読めない（読めるのはこの用紙とネクサス・国試塾の用紙だけ）。</div>
          <div class="ps-use-im">${fig(OMR_LAYOUT.svg({ part: 'AM', exam: ex }), '午前（問1〜100）')}${fig(OMR_LAYOUT.svg({ part: 'PM', exam: ex }), '午後（問101〜200）')}</div>`;
     box.hidden = false;
   }
@@ -592,7 +596,7 @@
         s.part = o.res.part || 'AM';
         s.res = OMR_UI.withPart(o.res, s.part);
         s.answers = { ...s.res.answers };
-        s.uid = o.res.sheet === 'nexus' ? null : matchStudent(o.res.id);   // ネクサスの番号は学籍番号でない
+        s.uid = (o.res.sheet === 'nexus' || o.res.sheet === 'kokushijuku') ? null : matchStudent(o.res.id);   // ネクサス・国試塾の番号は学籍番号でない
       } else s.res = o.res;
     }
     sheets.unshift(s);
@@ -650,6 +654,7 @@
     const msgs = [];
     const id = r.id;
     if (r.sheet === 'nexus') msgs.push(s.uid ? '<div class="m-ok">ネクサスの用紙（番号欄はネクサスの番号）→ 選んだ学生に入れる</div>' : `<div class="m-warn">ネクサスの用紙：番号欄はネクサスの番号（${esc(r.idRaw || id)}）なので学生につながらない。学生を選んでください。</div>`);
+    else if (r.sheet === 'kokushijuku') msgs.push(s.uid ? '<div class="m-ok">国試塾の用紙（番号欄は国試塾の番号）→ 選んだ学生に入れる</div>' : `<div class="m-warn">国試塾の用紙：番号欄は国試塾の番号（${esc(r.idRaw || id)}）なので学生につながらない。学生を選んでください。</div>`);
     else if (!s.uid) msgs.push(`<div class="m-warn">学籍番号 <b>OE${esc(id)}</b> ${id.includes('?') ? 'が読み切れない' : 'の学生が見つからない'}。学生を選んでください。</div>`);
     else if (OMR_UI.idOfEmail(studs[s.uid].email) !== id) msgs.push(`<div class="m-warn">用紙の学籍番号は OE${esc(id)}（手で選んだ学生と違う）</div>`);
     else msgs.push(`<div class="m-ok">学籍番号 OE${esc(id)} → 一致</div>`);

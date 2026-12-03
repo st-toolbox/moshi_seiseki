@@ -190,7 +190,13 @@
     if (!g.OMR_LAYOUT_NEXUS) return r1;
     const r2 = readNexus(G);
     if (r2.ok) return r2;
-    return r1.ok ? r1 : (r2.stage >= 2 ? r2 : r1);  // 向きが決まった＝ネクサスの用紙のときだけネクサスの理由
+    // 国試塾の用紙（四隅の■が無い＝上の2つが読めなかったときだけ試す）
+    const r3 = g.OMR_LAYOUT_KOKUSHIJUKU ? readKokushijuku(img) : { ok: false, stage: -1 };
+    if (r3.ok) return r3;
+    if (r1.ok) return r1;
+    if (r2.stage >= 2) return r2;   // 向きが決まった＝ネクサスの用紙のときだけネクサスの理由
+    if (r3.stage >= 1) return r3;   // 左の目印の並びが見つかった＝国試塾の用紙のときだけ国試塾の理由
+    return r1;
   }
 
   // 自前の用紙（v1）
@@ -272,7 +278,7 @@
     return m;
   }
   // 区画の楕円の輪郭が一番濃く・すぐ外が一番白くなるずれ(mm)
-  function fitGroup(G, map, pts, rx, ry, start = [0, 0]) {
+  function fitGroup(G, map, pts, rx, ry, start = [0, 0], span = 1.5) {
     const A = 16, edge = [], out = [];
     for (let a = 0; a < A; a++) { const t = a * 2 * Math.PI / A, c = Math.cos(t), s = Math.sin(t); edge.push([rx * c, ry * s]); out.push([rx * 1.6 * c, ry * 1.6 * s]); }
     const use = pts.length > 30 ? pts.filter((_, i) => i % Math.ceil(pts.length / 30) === 0) : pts;
@@ -285,7 +291,7 @@
       return sc;
     };
     let best = start, bs = -Infinity;
-    for (let dy = -1.5; dy <= 1.5 + 1e-9; dy += 0.25) for (let dx = -1.5; dx <= 1.5 + 1e-9; dx += 0.25) { const v = score(start[0] + dx, start[1] + dy); if (v > bs) { bs = v; best = [start[0] + dx, start[1] + dy]; } }
+    for (let dy = -span; dy <= span + 1e-9; dy += 0.25) for (let dx = -span; dx <= span + 1e-9; dx += 0.25) { const v = score(start[0] + dx, start[1] + dy); if (v > bs) { bs = v; best = [start[0] + dx, start[1] + dy]; } }
     const [bx, by] = best;
     for (let dy = by - 0.2; dy <= by + 0.2 + 1e-9; dy += 0.05) for (let dx = bx - 0.2; dx <= bx + 0.2 + 1e-9; dx += 0.05) { const v = score(dx, dy); if (v > bs) { bs = v; best = [dx, dy]; } }
     return best;
@@ -370,6 +376,395 @@
       id: six || raw.join(''), idRaw: raw.join(''), idFlags, answers, flags, marks, corners: dst2,
       tracksFound: 0, tracksTotal: 0, pxPerMm, probe: best.sc,
     };
+  }
+
+  // ===== 国試塾の用紙（日本医療教育協会 模擬試験答案用紙・午前＝ピンク刷り／午後＝青刷り） =====
+  // 四隅の■が無い。左の端の黒い棒（タイミングマーク）の並びで、向き（逆さ・横倒し）・午前／午後・縦の位置を決め、
+  // 刷られた楕円の輪郭に区画ごとに合わせ直す（fitGroup）。濃さは色の刷りが消える「一番明るい色の値」で測る＝鉛筆だけが暗く見える。
+
+  // 色の画像 → 濃さを測る画像 D（RGBの最大＝色の刷りが白に近い）と、輪郭を合わせる画像 M（RGBの最小＝色の刷りも暗い）
+  function kjChannels(img) {
+    const { data, width: w, height: h } = img, n = w * h, D = new Float32Array(n), M = new Float32Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      const r = data[j], gg = data[j + 1], b = data[j + 2];
+      D[i] = r > gg ? (r > b ? r : b) : (gg > b ? gg : b);
+      M[i] = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+    }
+    return { D: { w, h, px: D }, M: { w, h, px: M } };
+  }
+  // 最小二乗（小さな連立方程式）
+  function solve(A, b) {
+    const n = b.length;
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+      if (Math.abs(A[c][c]) < 1e-12) return null;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+    }
+    return b.map((v, i) => v / A[i][i]);
+  }
+  function lsq(rows, ys, ws) {   // rows: 説明変数の行・ys: 目的・ws: 重み
+    const n = rows[0].length, A = Array.from({ length: n }, () => new Array(n).fill(0)), b = new Array(n).fill(0);
+    rows.forEach((r, i) => { const w = ws ? ws[i] : 1; for (let a = 0; a < n; a++) { b[a] += w * r[a] * ys[i]; for (let c = 0; c < n; c++) A[a][c] += w * r[a] * r[c]; } });
+    return solve(A, b);
+  }
+  // 対応点（mm→px・重みつき）から写像を作る。kind＝'affine' | 'homo'
+  function fitMap(P, kind) {
+    const n = P.length, mx = P.reduce((s, p) => s + p[0], 0) / n, my = P.reduce((s, p) => s + p[1], 0) / n;
+    const mu = P.reduce((s, p) => s + p[2], 0) / n, mv = P.reduce((s, p) => s + p[3], 0) / n;
+    const sx = 100, su = Math.max(1, Math.sqrt(P.reduce((s, p) => s + (p[2] - mu) ** 2 + (p[3] - mv) ** 2, 0) / n));
+    const Q = P.map(p => [(p[0] - mx) / sx, (p[1] - my) / sx, (p[2] - mu) / su, (p[3] - mv) / su, p[4] || 1]);
+    let f;
+    if (kind === 'affine') {
+      const rows = Q.map(q => [1, q[0], q[1]]), ws = Q.map(q => q[4]);
+      const a = lsq(rows, Q.map(q => q[2]), ws), b = lsq(rows, Q.map(q => q[3]), ws);
+      if (!a || !b) return null;
+      f = (x, y) => [a[0] + a[1] * x + a[2] * y, b[0] + b[1] * x + b[2] * y];
+    } else {
+      const rows = [], ys = [], ws = [];
+      for (const [x, y, u, v, w] of Q) {
+        rows.push([x, y, 1, 0, 0, 0, -x * u, -y * u]); ys.push(u); ws.push(w);
+        rows.push([0, 0, 0, x, y, 1, -x * v, -y * v]); ys.push(v); ws.push(w);
+      }
+      const h = lsq(rows, ys, ws); if (!h) return null;
+      f = (x, y) => { const d = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / d, (h[3] * x + h[4] * y + h[5]) / d]; };
+    }
+    return (x, y) => { const [u, v] = f((x - mx) / sx, (y - my) / sx); return [u * su + mu, v * su + mv]; };
+  }
+  const polyfit = (xs, ys, deg) => {   // y = c0 + c1 (x-150) + c2 (x-150)^2
+    const c = lsq(xs.map(x => { const t = x - 150; return deg === 2 ? [1, t, t * t] : [1, t]; }), ys);
+    return c && (deg === 2 ? c : [c[0], c[1], 0]);
+  };
+  const pv = (c, y) => { const t = y - 150; return c[0] + c[1] * t + c[2] * t * t; };
+  const pd = (c, y) => c[1] + 2 * c[2] * (y - 150);
+
+  // 左の目印の候補：細長い黒い塊（横長＝用紙が縦・縦長＝横倒し）
+  function kjCandidates(Dg) {
+    const S = downscale(Dg, 2400), B = binarize(S, Math.round(Math.max(S.w, S.h) / 30) | 1, 0.6);
+    const big = Math.max(S.w, S.h);
+    return components(B, S.w, S.h).filter(c => {
+      const L = Math.max(c.bw, c.bh), s = Math.min(c.bw, c.bh);
+      return !c.edge && L >= 6 && L <= big / 35 && s >= 2 && L / s >= 1.8 && L / s <= 6 && c.area / (c.bw * c.bh) >= 0.5;
+    }).map(c => ({ x: (c.cx + 0.5) * S.f, y: (c.cy + 0.5) * S.f, L: Math.max(c.bw, c.bh) * S.f, hor: c.bw >= c.bh, area: c.area * S.f * S.f }));
+  }
+  // 並びの照合：直線上の位置 ts（昇順・px）と用紙の目印の y（mm）を合わせる
+  function kjMatch(ts, Y) {
+    const nT = ts.length, nY = Y.length;
+    if (nT < 6) return null;
+    const near = t => { let lo = 0, hi = nT - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] < t) lo = m; else hi = m; } return Math.abs(ts[lo] - t) <= Math.abs(ts[hi] - t) ? lo : hi; };
+    let best = null;
+    for (let a = 0; a < Math.min(3, nT); a++) for (let b = 0; b < Math.min(3, nT - a - 1); b++) {
+      const t0 = ts[a], t1 = ts[nT - 1 - b];
+      for (let j0 = 0; j0 < 4; j0++) for (let i1 = 0; i1 < 4; i1++) {
+        const j1 = nY - 1 - i1; if (j1 - j0 < nY / 2) continue;
+        const s = (t1 - t0) / (Y[j1] - Y[j0]); if (s <= 0) continue;
+        let c = [t0 + s * (150 - Y[j0]), s, 0], pairs = null, tol = 0;
+        for (let it = 0; it < 3; it++) {
+          tol = (it ? 0.9 : 1.6) * c[1];
+          pairs = []; const used = new Set();
+          for (let j = 0; j < nY; j++) { const t = pv(c, Y[j]), k = near(t); if (Math.abs(ts[k] - t) < tol && !used.has(k)) { used.add(k); pairs.push([j, k]); } }
+          if (pairs.length < 6) break;
+          const c2 = polyfit(pairs.map(p => Y[p[0]]), pairs.map(p => ts[p[1]]), it ? 2 : 1);
+          if (!c2 || c2[1] <= 0 || pd(c2, Y[0]) <= 0 || pd(c2, Y[nY - 1]) <= 0) break;
+          c = c2;
+        }
+        if (!pairs || pairs.length < 6) continue;
+        const lo = pv(c, Y[0]) - tol, hi = pv(c, Y[nY - 1]) + tol;
+        const extra = ts.filter(t => t > lo && t < hi).length - pairs.length;
+        const score = pairs.length - 0.5 * (nY - pairs.length) - 0.5 * extra;
+        if (!best || score > best.score) best = { score, pairs, c };
+      }
+    }
+    return best;
+  }
+  // 目印の列を探す：大きさの近い候補ごとに、ほぼ縦（横倒しなら横）の直線に並ぶものを数える
+  function kjFindLine(cands, K) {
+    const out = [];
+    for (const hor of [true, false]) {
+      const C = cands.filter(c => c.hor === hor); if (C.length < 15) continue;
+      const Ls = C.map(c => c.L).sort((a, b) => a - b);
+      for (let Lc = Ls[0]; Lc <= Ls[Ls.length - 1] * 1.01; Lc *= 1.25) {
+        const cl = C.filter(c => c.L >= Lc / 1.3 && c.L <= Lc * 1.3); if (cl.length < 15) continue;
+        const tol = 0.45 * Lc, peaks = [];
+        for (let deg = -12; deg <= 12; deg += 0.5) {
+          const t = deg * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+          // 直線の向き d＝(sin,cos)（縦）／(cos,-sin)（横）、法線で投影
+          const p = cl.map(c => hor ? c.x * cs - c.y * sn : c.y * cs + c.x * sn).sort((a, b) => a - b);
+          for (let i = 0, j = 0; i < p.length; i++) {
+            while (p[i] - p[j] > tol) j++;
+            const n = i - j + 1; if (n >= 15) peaks.push({ n, deg, p: (p[i] + p[j]) / 2 });
+          }
+        }
+        peaks.sort((a, b) => b.n - a.n);
+        const taken = [];
+        for (const pk of peaks) {
+          if (taken.some(q => Math.abs(q.p - pk.p) < 4 * tol)) continue;
+          taken.push(pk); if (taken.length >= 3) break;
+          const t = pk.deg * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+          const nrm = c => hor ? c.x * cs - c.y * sn : c.y * cs + c.x * sn;
+          const along = c => hor ? c.x * sn + c.y * cs : c.x * cs - c.y * sn;
+          const inl = cl.filter(c => Math.abs(nrm(c) - pk.p) < tol).sort((a, b) => along(a) - along(b));
+          // 近すぎる2つ（同じ目印の割れ）は1つに
+          const pts = [];
+          for (const c of inl) { const q = pts[pts.length - 1]; if (q && along(c) - along(q) < 0.5 * Lc) { if (Math.abs(nrm(c) - pk.p) < Math.abs(nrm(q) - pk.p)) pts[pts.length - 1] = c; } else pts.push(c); }
+          const ts = pts.map(along);
+          for (const part of ['AM', 'PM']) {
+            const Y = K.sheet[part].marks;
+            for (const sg of [1, -1]) {
+              const tt = sg > 0 ? ts : ts.map(v => -v).reverse(), pp = sg > 0 ? pts : pts.slice().reverse();
+              const m = kjMatch(tt, Y); if (!m) continue;
+              const mm = Lc / m.c[1];   // 目印の長さ（mm）＝2.6 前後のはず
+              if (mm < 1.4 || mm > 4.5) continue;
+              out.push({ part, score: m.score, n: m.pairs.length, pairs: m.pairs.map(([j, k]) => [Y[j], pp[k].x, pp[k].y, j]), Lc });
+            }
+          }
+        }
+      }
+    }
+    return out.sort((a, b) => b.score - a.score);
+  }
+
+  function kjCore(img) {
+    const K = g.OMR_LAYOUT_KOKUSHIJUKU, { D, M } = kjChannels(img);
+    const cands = kjCandidates(D);
+    const lines = kjFindLine(cands, K);
+    const ok = l => { const Y = K.sheet[l.part].marks, up = l.pairs.filter(p => p[3] < 10).length; return l.n >= 0.7 * Y.length && up >= 6 && l.n - up >= 0.7 * (Y.length - 10); };
+    const good = lines.filter(ok);
+    if (!lines.length) return { ok: false, stage: 0, reason: '国試塾の用紙の左の目印（黒い棒）が見つからない' };
+    if (!good.length) return { ok: false, stage: 1, reason: '国試塾の用紙の左の目印が足りない（用紙の左の端まで写す）' };
+
+    // 目印から最初の写像：目印の列に沿って y、直角に x（縦横の倍率は同じとみなす）
+    const map0Of = L => {
+      const ys = L.pairs.map(p => p[0]), deg = L.pairs.length >= 12 ? 2 : 1;
+      const cu = polyfit(ys, L.pairs.map(p => p[1]), deg), cv = polyfit(ys, L.pairs.map(p => p[2]), deg);
+      return (x, y) => { const tu = pd(cu, y), tv = pd(cv, y), dx = x - K.mark.x; return [pv(cu, y) + dx * tv, pv(cv, y) - dx * tu]; };
+    };
+    // 午前・午後：目印の並び（主）＋見出しの横の棒＋刷りの色。両方の並びが通るときだけ棒と色で決める
+    const pick = {};
+    for (const l of good) if (!pick[l.part]) pick[l.part] = l;
+    const votes = {};
+    for (const part in pick) {
+      const m0 = map0Of(pick[part]), A = K.sheet.AM.flag, P = K.sheet.PM.flag;
+      const fa = rectDark(D, m0, A[0], A[1], A[2], A[3]), fp = rectDark(D, m0, P[0], P[1], P[2], P[3]);
+      // 色：解答欄の楕円の上で、色の付いた画素の赤−青
+      let rb = 0, n = 0;
+      const S = K.sheet[part];
+      for (let i = 0; i < S.ans.length; i += 7) {
+        const b = S.ans[i];
+        for (let a = 0; a < 8; a++) {
+          const t = a * Math.PI / 4, [u, v] = m0(b.x + K.rx * Math.cos(t), b.y + K.ry * Math.sin(t)), x = Math.round(u), y = Math.round(v);
+          if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+          const j = (y * img.width + x) * 4, r = img.data[j], gg = img.data[j + 1], bb = img.data[j + 2];
+          if (Math.max(r, gg, bb) - Math.min(r, gg, bb) > 20) { rb += r - bb; n++; }
+        }
+      }
+      const col = n >= 20 ? rb / n : 0;
+      votes[part] = { fa, fp, col, v: (fa - fp > 0.3 ? 1 : fa - fp < -0.3 ? -1 : 0) + (col > 15 ? 1 : col < -15 ? -1 : 0) };   // ＋＝午前らしい
+    }
+    let L = good[0];
+    if (pick.AM && pick.PM && Math.abs(pick.AM.score - pick.PM.score) < 4) L = votes.AM.v >= -votes.PM.v ? pick.AM : pick.PM;
+    const part = L.part, S = K.sheet[part], rx = K.rx, ry = K.ry, vt = votes[part];
+
+    // 写像を育てる：目印（重み1）＋合わせた区画の中心（重み4）
+    const P = L.pairs.map(p => [K.mark.x, p[0], p[1], p[2], 1]);
+    const map0 = map0Of(L);
+    const groups = {};
+    for (const b of S.ans) (groups['a' + b.grp] ||= []).push(b);
+    groups.id = S.id;
+    const center = bs => [bs.reduce((s, b) => s + b.x, 0) / bs.length, bs.reduce((s, b) => s + b.y, 0) / bs.length];
+    const order = Object.keys(groups).map(gk => ({ gk, c: center(groups[gk]) })).sort((a, b) => (a.gk === 'id') - (b.gk === 'id') || a.c[0] - b.c[0] || a.c[1] - b.c[1]);
+    const done = [];
+    const curMap = () => {
+      if (!done.length) return map0;
+      const pts = P.concat(done.map(d => [...d.c, ...d.img, 4]));
+      const xs = done.map(d => d.c[0]), spread = Math.max(...xs) - Math.min(...xs);
+      return (done.length >= 3 && spread > 15 ? fitMap(pts, 'homo') : null) || fitMap(pts, 'affine') || map0;   // 1列しか済んでいない間は直線的に
+    };
+    for (const o of order) {
+      const map = curMap();
+      const d = fitGroup(M, map, groups[o.gk].map(b => [b.x, b.y]), rx, ry, [0, 0], o.gk === 'id' ? 1.5 : 2.0);
+      done.push({ c: o.c, img: map(o.c[0] + d[0], o.c[1] + d[1]) });
+    }
+    // 仕上げ：全部の対応点で写像を作り直し、区画ごとに小さく合わせ直して読む
+    const H = fitMap(P.concat(done.map(d => [...d.c, ...d.img, 4])), 'homo') || curMap();
+    const a0 = H(105, 150), ax = H(106, 150), pxPerMm = Math.hypot(ax[0] - a0[0], ax[1] - a0[1]), ang = Math.atan2(ax[1] - a0[1], ax[0] - a0[0]);
+    const marks = [], vals = {}, idVals = {};
+    const mk = (b, d) => { const [u, v] = H(b.x + d[0], b.y + d[1]); return { x: u, y: v, r: rx * pxPerMm, rx: rx * pxPerMm, ry: ry * pxPerMm, ang, o: [0, 0] }; };
+    // 写りの確かさ：区画の合わせ位置が1つの写像に乗るか（ずれ mm）・刷りの楕円の上に乗っているか（輪郭の濃さ）
+    const qual = { resid: 0, off: 0, edge: [] };
+    done.forEach(dn => { const p = H(...dn.c); qual.resid = Math.max(qual.resid, Math.hypot(p[0] - dn.img[0], p[1] - dn.img[1]) / pxPerMm); });
+    for (const o of order) {
+      const bs = groups[o.gk], d = fitGroup(M, H, bs.map(b => [b.x, b.y]), rx, ry, [0, 0], 0.75);
+      qual.off = Math.max(qual.off, Math.hypot(d[0], d[1]));
+      qual.edge.push(outlineContrast(M, H, bs, d, rx, ry));
+      for (const b of bs) {
+        const dk = bubbleDark(D, H, [0, 0], b.x + d[0], b.y + d[1], rx, ry);
+        if (o.gk === 'id') { (idVals[b.c] ||= [])[b.d] = dk; marks.push({ kind: 'id', c: b.c, d: b.d, ...mk(b, d), dark: dk }); }
+        else { (vals[b.q] ||= [])[b.k] = dk; marks.push({ kind: 'ans', q: b.q, k: b.k, ...mk(b, d), dark: dk }); }
+      }
+    }
+    // 受験番号（7桁）
+    const raw = [], idFlags = {};
+    for (let c = 0; c < 7; c++) {
+      const r = decide(idVals[c]); raw.push(r.v == null ? '?' : String(r.v));
+      if (r.flag) idFlags[c] = { flag: r.flag, alt: r.alt };
+    }
+    const answers = {}, flags = {};
+    for (const q in vals) {
+      const r = decide(vals[q]);
+      if (r.v != null) answers[q] = r.v + 1;
+      if (r.flag) flags[q] = { flag: r.flag, alt: r.alt + 1 };
+    }
+    return {
+      ok: true, sheet: 'kokushijuku', part, partDark: { AM: vt.fa, PM: vt.fp }, partColor: vt.col,
+      id: raw.join(''), idRaw: raw.join(''), idFlags, answers, flags, marks,
+      corners: [[0, 0], [210, 0], [210, 297], [0, 297]].map(p => H(p[0], p[1])),
+      tracksFound: L.n, tracksTotal: S.marks.length, pxPerMm, probe: L.score, qual: { resid: qual.resid, off: qual.off, edgeMin: Math.min(...qual.edge) / pct(qual.edge, 0.5) },
+    };
+  }
+
+  // 区画の楕円の輪郭の濃さ（外側の白さ − 輪郭の暗さ）の平均＝刷りの楕円の上に乗っていれば大きい
+  function outlineContrast(M, map, bs, d, rx, ry) {
+    let sc = 0, n = 0;
+    for (const b of bs) for (let a = 0; a < 16; a++) {
+      const t = a * Math.PI / 8, c = Math.cos(t), s = Math.sin(t);
+      const e = map(b.x + d[0] + rx * c, b.y + d[1] + ry * s), o = map(b.x + d[0] + 1.6 * rx * c, b.y + d[1] + 1.6 * ry * s);
+      sc += sample(M, o[0], o[1]) - sample(M, e[0], e[1]); n++;
+    }
+    return sc / n;
+  }
+
+  // 写真の用紙の四隅（机より明るい一番大きな塊の4辺に直線を当てる）。見つからない・用紙が切れている＝null
+  function kjPaper(img) {
+    const { D } = kjChannels(img), S = downscale(D, 1200), w = S.w, h = S.h, px = S.px;
+    const hist = new Float64Array(256);
+    for (let i = 0; i < px.length; i++) hist[Math.max(0, Math.min(255, px[i] | 0))]++;
+    let sum = 0, sB = 0, wB = 0, best = -1, th = 128;
+    for (let i = 0; i < 256; i++) sum += i * hist[i];
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue; const wF = px.length - wB; if (!wF) break;
+      sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2;
+      if (v > best) { best = v; th = t; }
+    }
+    const B = new Uint8Array(w * h);
+    for (let i = 0; i < px.length; i++) B[i] = px[i] > th ? 1 : 0;
+    // 一番大きな明るい塊
+    const lab = new Int32Array(w * h), st = []; let bestId = 0, bestA = 0, id = 0;
+    for (let i = 0; i < B.length; i++) {
+      if (!B[i] || lab[i]) continue;
+      id++; let area = 0; st.push(i); lab[i] = id;
+      while (st.length) {
+        const p = st.pop(), x = p % w; area++;
+        if (x > 0 && B[p - 1] && !lab[p - 1]) { lab[p - 1] = id; st.push(p - 1); }
+        if (x < w - 1 && B[p + 1] && !lab[p + 1]) { lab[p + 1] = id; st.push(p + 1); }
+        if (p >= w && B[p - w] && !lab[p - w]) { lab[p - w] = id; st.push(p - w); }
+        if (p < w * (h - 1) && B[p + w] && !lab[p + w]) { lab[p + w] = id; st.push(p + w); }
+      }
+      if (area > bestA) { bestA = area; bestId = id; }
+    }
+    if (bestA < 0.2 * w * h) return null;
+    // 外周の点（行ごとの左右の端・列ごとの上下の端）
+    const P = [];
+    for (let y = 0; y < h; y++) { let a = -1, b = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === bestId) { if (a < 0) a = x; b = x; } if (a >= 0) { P.push([a, y]); P.push([b, y]); } }
+    for (let x = 0; x < w; x++) { let a = -1, b = -1; for (let y = 0; y < h; y++) if (lab[y * w + x] === bestId) { if (a < 0) a = y; b = y; } if (a >= 0) { P.push([x, a]); P.push([x, b]); } }
+    const ext = f => P.reduce((m, p) => f(p) > f(m) ? p : m, P[0]);
+    let C = [ext(p => -p[0] - p[1]), ext(p => p[0] - p[1]), ext(p => p[0] + p[1]), ext(p => p[1] - p[0])];   // 左上・右上・右下・左下
+    const diag = Math.hypot(w, h), lines = [];
+    for (let e = 0; e < 4; e++) {
+      const A = C[e], Bc = C[(e + 1) % 4], L = Math.hypot(Bc[0] - A[0], Bc[1] - A[1]);
+      if (L < 0.2 * Math.min(w, h)) return null;
+      let nx = -(Bc[1] - A[1]) / L, ny = (Bc[0] - A[0]) / L, c0 = -(nx * A[0] + ny * A[1]);
+      let pts = P.filter(p => { const t = ((p[0] - A[0]) * (Bc[0] - A[0]) + (p[1] - A[1]) * (Bc[1] - A[1])) / (L * L); return t > 0.08 && t < 0.92 && Math.abs(nx * p[0] + ny * p[1] + c0) < 0.04 * diag; });
+      for (const tol of [6, 3, 1.5]) {
+        if (pts.length < 20) return null;
+        // 全最小二乗の直線
+        const n = pts.length, mx = pts.reduce((s, p) => s + p[0], 0) / n, my = pts.reduce((s, p) => s + p[1], 0) / n;
+        let sxx = 0, syy = 0, sxy = 0; for (const p of pts) { const dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+        const th2 = 0.5 * Math.atan2(2 * sxy, sxx - syy);   // 直線の向き
+        nx = -Math.sin(th2); ny = Math.cos(th2); c0 = -(nx * mx + ny * my);
+        const keep = pts.filter(p => Math.abs(nx * p[0] + ny * p[1] + c0) < tol);
+        if (keep.length < 0.5 * pts.length) return null;
+        pts = keep;
+      }
+      // 画像の縁そのもの（スキャン・用紙が画面からはみ出す）は用紙の辺でない
+      if (pts.filter(p => p[0] <= 1 || p[1] <= 1 || p[0] >= w - 2 || p[1] >= h - 2).length > 0.3 * pts.length) return null;
+      lines.push([nx, ny, c0]);
+    }
+    const X = [];
+    for (let e = 0; e < 4; e++) {
+      const [a1, b1, c1] = lines[(e + 3) % 4], [a2, b2, c2] = lines[e], det = a1 * b2 - a2 * b1;
+      if (Math.abs(det) < 1e-6) return null;
+      X.push([(b1 * c2 - b2 * c1) / det, (a2 * c1 - a1 * c2) / det]);
+    }
+    // 角が画面の外でも、4辺が写っていれば延ばして交わる所を角にする。塊が四角の中（画面の中の分）をほぼ埋めているか
+    if (X.some(p => p[0] < -0.15 * w || p[1] < -0.15 * h || p[0] > 1.15 * w || p[1] > 1.15 * h)) return null;
+    let sg = 0; for (let i = 0; i < 4; i++) { const p = X[i], q = X[(i + 1) % 4], r = X[(i + 2) % 4]; const c = Math.sign((q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0])); if (!sg) sg = c; else if (c !== sg) return null; }
+    const inside = (x, y) => { for (let i = 0; i < 4; i++) { const p = X[i], q = X[(i + 1) % 4]; if (sg * ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) < 0) return false; } return true; };
+    let area = 0; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (inside(x + 0.5, y + 0.5)) area += 4;
+    if (bestA / area < 0.85 || bestA / area > 1.05) return null;
+    const sd = i => Math.hypot(X[i][0] - X[(i + 1) % 4][0], X[i][1] - X[(i + 1) % 4][1]);
+    const a = (sd(0) + sd(2)) / 2, b = (sd(1) + sd(3)) / 2, r = Math.min(a, b) / Math.max(a, b);
+    if (r < 0.55 || r > 0.9) return null;
+    return X.map(p => [(p[0] + 0.5) * S.f, (p[1] + 0.5) * S.f]);
+  }
+
+  // 用紙の四隅から、まっすぐな A4 の画像を作る（用紙の外＝白）。Hc＝新しい画像の画素 → 元の画像の画素
+  function kjRectify(img, Q) {
+    const sd = (i, j) => Math.hypot(Q[i][0] - Q[j][0], Q[i][1] - Q[j][1]);
+    const a = (sd(0, 1) + sd(2, 3)) / 2, b = (sd(1, 2) + sd(3, 0)) / 2, land = a > b;
+    const s = Math.max(6, Math.min(Math.max(a, b), 2400) / 297),   // 小さい写真は 6px/mm まで引き伸ばす（目印の塊が小さすぎないように）
+          W = Math.round((land ? 297 : 210) * s), H = Math.round((land ? 210 : 297) * s);
+    const Hc = homography([[0, 0], [W, 0], [W, H], [0, H]], Q);
+    if (!Hc) return null;
+    const src = img.data, sw = img.width, sh = img.height, out = new Uint8ClampedArray(W * H * 4), band = 0.3 * s;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      if (x < band || y < band || x > W - 1 - band || y > H - 1 - band) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 255; continue; }
+      const [u, v] = Hc(x + 0.5, y + 0.5), x0 = Math.floor(u - 0.5), y0 = Math.floor(v - 0.5), fx = u - 0.5 - x0, fy = v - 0.5 - y0;
+      if (x0 < 0 || y0 < 0 || x0 >= sw - 1 || y0 >= sh - 1) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 255; continue; }
+      const i00 = (y0 * sw + x0) * 4, i01 = i00 + 4, i10 = i00 + sw * 4, i11 = i10 + 4;
+      for (let c = 0; c < 3; c++) out[o + c] = (src[i00 + c] * (1 - fx) + src[i01 + c] * fx) * (1 - fy) + (src[i10 + c] * (1 - fx) + src[i11 + c] * fx) * fy;
+      out[o + 3] = 255;
+    }
+    return { img: { width: W, height: H, data: out }, Hc };
+  }
+
+  // まっすぐにした画像で読んだ結果の座標を、元の画像に戻す
+  function kjBack(r, Hc) {
+    const marks = r.marks.map(m => {
+      const c = Hc(m.x, m.y), ca = Math.cos(m.ang), sa = Math.sin(m.ang);
+      const p1 = Hc(m.x + m.rx * ca, m.y + m.rx * sa), p2 = Hc(m.x - m.ry * sa, m.y + m.ry * ca);
+      const rxn = Math.hypot(p1[0] - c[0], p1[1] - c[1]), ryn = Math.hypot(p2[0] - c[0], p2[1] - c[1]);
+      return { ...m, x: c[0], y: c[1], rx: rxn, ry: ryn, r: m.r * rxn / m.rx, ang: Math.atan2(p1[1] - c[1], p1[0] - c[0]) };
+    });
+    const c0 = Hc(0, 0), c1 = Hc(r.pxPerMm, 0);
+    return { ...r, marks, corners: r.corners.map(p => Hc(p[0], p[1])), pxPerMm: Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), rectified: true };
+  }
+
+  // 写りの確かさの基準：区画の合わせ位置のずれ・仕上げの合わせ直しの大きさ・輪郭の濃さの一番低い区画（中央値に対する比）
+  const KJ_RESID = 0.9, KJ_OFF = 0.6, KJ_EDGE = 0.35;   // 試験：正しく読めた紙は resid≦1.2・off≦0.34・edge≧0.45、ずれた紙は resid≧2.4・off≧0.96
+  const kjGood = r => r.ok && r.qual.resid <= KJ_RESID && r.qual.off <= KJ_OFF && r.qual.edgeMin >= KJ_EDGE;
+
+  function readKokushijuku(img) {
+    const tries = [];
+    const Q = kjPaper(img);
+    if (Q) {
+      const R = kjRectify(img, Q);
+      if (R) {
+        const r = kjCore(R.img);
+        if (kjGood(r)) return kjBack(r, R.Hc);
+        tries.push(r.ok ? kjBack(r, R.Hc) : r);
+      }
+    }
+    const r0 = kjCore(img);
+    if (kjGood(r0)) return r0;
+    tries.push(r0);
+    const okOnes = tries.filter(t => t.ok);
+    if (okOnes.length) {
+      const q = okOnes[0].qual;
+      return { ok: false, stage: 2, reason: '国試塾の用紙の写りがゆがんでいて確かに読めない（スキャンするか、用紙全体を真上から撮り直す）', qual: q };
+    }
+    return tries.reduce((a, t) => ((t.stage || 0) > (a.stage || 0) ? t : a), tries[0]);
   }
 
   g.OMR_READER = { read, decide, homography };
