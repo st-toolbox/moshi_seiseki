@@ -48,6 +48,12 @@
       if (k in cache.img) return cache.img[k];
       return cache.img[k] = DEMO ? (demoData.img[k] || '') : (await fbGet('img/' + k) || '');
     },
+    // 科目→章→節（過去問対策アプリと同じ表 ippo/kqsec・先生は読める）
+    async loadSec() {
+      if (DEMO) { try { return await (await fetch('sections.local.json')).json(); } catch (e) { return null; } }
+      const v = (await db.ref('ippo/kqsec').once('value')).val();
+      return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null;
+    },
     async listSets() { return (DEMO ? lsGet('sets') : await fbGet('sets')) || {}; },
     async saveSet(s) { if (DEMO) { const a = lsGet('sets') || {}; a[s.id] = s; lsSet('sets', a); } else await db.ref(BASE + 'sets/' + s.id).set(s); },
     async patchSet(id, p) { if (DEMO) { const a = lsGet('sets') || {}; Object.assign(a[id], p); lsSet('sets', a); } else await db.ref(BASE + 'sets/' + id).update(p); },
@@ -65,6 +71,7 @@
 
   // ===== 状態 =====
   let ALL = [], BY = {}, YEARS = [];
+  const SEC = { ok: false, S: [], by: {}, map: {} };   // 節の表（読めなければ章・節の条件は出さない）
   let draft = null;      // 決める前の案 {cond, seed, items:[{k, p}]}
   let cur = null;        // 開いているセット {id, title, at, by, n, cond, seed, items:[{k,p}]}
   let kind = 'book';
@@ -121,12 +128,28 @@
       years, subj, lo: Math.max(0, +$('rLo').value || 0), hi: Math.min(100, $('rHi').value === '' ? 100 : +$('rHi').value),
       img: $('cImg').checked, sp: $('cSp').checked, n: Math.max(1, Math.min(200, +$('nTotal').value || 0)),
       dist: $('dist').value, pri: $('pri').value, order: $('order').value, shuf: $('shuf').value === '1', manual,
+      kw: $('kw').value.trim(), kwAll: $('kwMode').value === 'all',
+      secs: [...document.querySelectorAll('#secTree .chip.on[data-sk]')].map(e => e.dataset.sk),
     };
   }
   // 科目以外の条件に合う問題
+  // キーワード：全角半角・大文字小文字をそろえて、問題文・文・選択肢から探す
+  const norm = s => String(s || '').normalize('NFKC').toLowerCase();
+  const qText = q => q._tx || (q._tx = norm([q.t, q.raw, ...(q.st || []), ...(q.c || [])].join('\n')));
+  const kwTerms = c => norm(c.kw || '').split(/\s+/).filter(Boolean);
+  const secKeys = q => (SEC.map[q.k] || []).map(m => m.join('|'));
+  // 節以外の条件（回・図・採点除外・正答率・キーワード）に合う問題
+  function prePool(c) {
+    const ys = new Set(c.years), kws = kwTerms(c);
+    return ALL.filter(q => ys.has(q.y) && (c.img || !q.im) && (c.sp || !special(q)) && (q.r == null ? (c.lo <= 0 && c.hi >= 100) : (q.r >= c.lo && q.r <= c.hi))
+      && (!kws.length || (c.kwAll ? kws.every(w => qText(q).includes(w)) : kws.some(w => qText(q).includes(w)))));
+  }
+  // 科目以外の条件に合う問題（章・節を選んでいれば、その節に紐づく問題だけ）
   function basePool(c) {
-    const ys = new Set(c.years);
-    return ALL.filter(q => ys.has(q.y) && (c.img || !q.im) && (c.sp || !special(q)) && (q.r == null ? (c.lo <= 0 && c.hi >= 100) : (q.r >= c.lo && q.r <= c.hi)));
+    const P = prePool(c);
+    if (!(c.secs || []).length) return P;
+    const ss = new Set(c.secs);
+    return P.filter(q => secKeys(q).some(k => ss.has(k)));
   }
   function pool(c) { const ss = new Set(c.subj); return basePool(c).filter(q => ss.has(q.s)); }
 
@@ -194,6 +217,50 @@
     else if (c.dist === 'subj-prop') hint = '条件に合う問題が多い科目ほど多く出す';
     else if (c.dist === 'year-eq') hint = '選んだ回から同じ数ずつ';
     $('distHint').textContent = hint;
+    renderSecCounts(c);
+  }
+  // 章・節の木：数（節以外の条件と科目に合う問題）・章の選び具合・畳んだ見出しの要約
+  function renderSecCounts(c) {
+    const kws = kwTerms(c), ns = (c.secs || []).length;
+    $('detSum').textContent = !kws.length && !ns ? '使っていない'
+      : [kws.length ? `キーワード「${c.kw}」` : '', ns ? `${ns}節` : ''].filter(Boolean).join('・') + 'で絞っている';
+    if (!SEC.ok) return;
+    const sj = new Set(c.subj), cnt = {};
+    prePool(c).filter(q => sj.has(q.s)).forEach(q => {
+      const seen = new Set();
+      (SEC.map[q.k] || []).forEach(([s, ch, n]) => [s, s + '|' + ch, s + '|' + ch + '|' + n].forEach(k => { if (!seen.has(k)) { seen.add(k); cnt[k] = (cnt[k] || 0) + 1; } }));
+    });
+    document.querySelectorAll('#secTree [data-cnt]').forEach(e => {
+      const n = cnt[e.dataset.cnt] || 0; e.querySelector('.c').textContent = n;
+      if (e.classList.contains('chip')) e.classList.toggle('zero', !n);
+    });
+    document.querySelectorAll('#secTree [data-ck]').forEach(e => {
+      const all = e.closest('.ch').querySelectorAll('.chip[data-sk]'), on = e.closest('.ch').querySelectorAll('.chip.on[data-sk]');
+      e.classList.toggle('on', on.length > 0 && on.length === all.length); e.classList.toggle('part', on.length > 0 && on.length < all.length);
+    });
+    document.querySelectorAll('#secTree details[data-sid]').forEach(d => {
+      const n = d.querySelectorAll('.chip.on[data-sk]').length; d.querySelector('.sel-n').textContent = n ? `・${n}節を選択` : '';
+    });
+  }
+  function initSecTree(d) {
+    if (!d || !d.subj) { $('secTree').innerHTML = '<span class="hint">節の表を読めない（章・節では選べない。キーワードは使える）</span>'; return; }
+    SEC.S = d.subj; SEC.map = d.map || {}; SEC.ok = true;
+    SEC.S.forEach(s => { SEC.by[s.id] = s; s.C = {}; s.ch.forEach(ch => { s.C[ch.n] = ch; ch.T = {}; ch.sec.forEach(([n, nm]) => ch.T[n] = nm); }); });
+    $('secTree').innerHTML = SEC.S.map(s => `<details data-sid="${esc(s.id)}"><summary data-cnt="${esc(s.id)}">${esc(s.name)} <span class="c">0</span><span class="hint sel-n"></span></summary>`
+      + s.ch.map(ch => `<div class="ch"><span class="chip" data-ck="${esc(s.id + '|' + ch.n)}" data-cnt="${esc(s.id + '|' + ch.n)}">第${ch.n}章 ${esc(ch.t)} <span class="c">0</span></span>`
+        + `<div class="chips">${ch.sec.map(([n, nm]) => `<span class="chip sm" data-sk="${esc(s.id + '|' + ch.n + '|' + n)}" data-cnt="${esc(s.id + '|' + ch.n + '|' + n)}">${ch.n}-${n} ${esc(nm)} <span class="c">0</span></span>`).join('')}</div></div>`).join('')
+      + '</details>').join('');
+  }
+  // 選んだ節を短い言葉に（名前・条件の欄に使う）
+  function secLabel(c) {
+    const ks = c.secs || []; if (!ks.length || !SEC.ok) return '';
+    const p = ks.map(k => k.split('|')), s0 = SEC.by[p[0][0]];
+    if (!s0) return `${ks.length}節`;
+    const oneCh = p.every(x => x[0] === p[0][0] && x[1] === p[0][1]), ch = s0.C[p[0][1]] || { t: '', sec: [], T: {} };
+    if (ks.length === 1) return `${s0.name} ${p[0][1]}-${p[0][2]} ${ch.T[p[0][2]] || ''}`.trim();
+    if (oneCh && ks.length === ch.sec.length) return `${s0.name} 第${p[0][1]}章 ${ch.t}`;
+    if (oneCh) return `${s0.name} 第${p[0][1]}章の${ks.length}節`;
+    return p.every(x => x[0] === p[0][0]) ? `${s0.name}の${ks.length}節` : `${ks.length}節`;
   }
 
   function initCondUI() {
@@ -207,6 +274,14 @@
     document.addEventListener('click', e => {
       const t = e.target;
       if (t.classList.contains('mq')) return;
+      const sc = t.closest('#secTree .chip');
+      if (sc) {
+        if (sc.dataset.sk) sc.classList.toggle('on');
+        else { const all = sc.closest('.ch').querySelectorAll('.chip[data-sk]'), full = sc.classList.contains('on'); all.forEach(x => x.classList.toggle('on', !full)); }
+        renderCondCounts(); return;
+      }
+      if (t.id === 'secNone') { document.querySelectorAll('#secTree .chip.on').forEach(x => x.classList.remove('on')); renderCondCounts(); return; }
+      if (t.id === 'kwClear') { $('kw').value = ''; renderCondCounts(); return; }
       const chip = t.closest('#years .chip, #subjects .chip');
       if (chip) { chip.classList.toggle('on'); renderCondCounts(); return; }
       if (t.dataset.yq) {
@@ -217,7 +292,7 @@
       else if (t.dataset.gq) { document.querySelectorAll(`#subjects [data-g="${t.dataset.gq}"] .chip`).forEach(el => el.classList.toggle('on', t.dataset.on === '1')); renderCondCounts(); }
       else if (t.dataset.rq) { const [a, b] = t.dataset.rq.split(','); $('rLo').value = a; $('rHi').value = b; renderCondCounts(); }
     });
-    ['rLo', 'rHi', 'cImg', 'cSp', 'dist', 'nTotal'].forEach(id => $(id).addEventListener('input', renderCondCounts));
+    ['rLo', 'rHi', 'cImg', 'cSp', 'dist', 'nTotal', 'kw', 'kwMode'].forEach(id => $(id).addEventListener('input', renderCondCounts));
     $('subjects').addEventListener('input', renderCondCounts);
     $('btnMake').onclick = () => makeDraft();
     $('btnReroll').onclick = () => makeDraft(true);
@@ -230,6 +305,10 @@
     document.querySelectorAll('#subjects .mq').forEach(el => el.value = (c.manual || {})[el.dataset.s] || '');
     $('rLo').value = c.lo; $('rHi').value = c.hi; $('cImg').checked = c.img; $('cSp').checked = c.sp; $('nTotal').value = c.n;
     $('dist').value = c.dist; $('pri').value = c.pri; $('order').value = c.order; $('shuf').value = c.shuf ? '1' : '0';
+    $('kw').value = c.kw || ''; $('kwMode').value = c.kwAll ? 'all' : 'any';
+    const ss = new Set(c.secs || []);
+    document.querySelectorAll('#secTree .chip[data-sk]').forEach(el => el.classList.toggle('on', ss.has(el.dataset.sk)));
+    if (c.kw || ss.size) $('detCard').open = true;
     renderCondCounts();
   }
 
@@ -254,7 +333,8 @@
     const sb = c.subj.length >= nSub ? '全科目' : c.subj.length <= 4 ? c.subj.join('・') : `${c.subj.slice(0, 3).join('・')} ほか${c.subj.length - 3}科目`;
     const rt = c.lo <= 0 && c.hi >= 100 ? '' : `／正答率${c.lo}〜${c.hi}％`;
     const od = { new: '新しい回から', old: '古い回から', subj: '科目ごと', random: 'ランダム', easy: '易しい順', hard: '難しい順' }[c.order];
-    return `${yr}／${sb}${rt}／${od}${c.shuf ? '／選択肢ランダム' : ''}`;
+    const dt = (c.secs && c.secs.length ? '／' + secLabel(c) : '') + (c.kw ? `／キーワード「${c.kw}」${c.kwAll ? '（全部）' : ''}` : '');
+    return `${yr}／${sb}${dt}${rt}／${od}${c.shuf ? '／選択肢ランダム' : ''}`;
   }
   // 名前を入れなかったときの名前（回・科目・正答率の幅・問題数）
   function autoName(c, n) {
@@ -263,7 +343,8 @@
     const nSub = document.querySelectorAll('#subjects .chip').length;
     const sb = c.subj.length >= nSub ? '全科目' : c.subj.length <= 2 ? c.subj.join('・') : `${c.subj[0]}ほか${c.subj.length - 1}科目`;
     const rt = c.lo <= 0 && c.hi >= 100 ? '' : ` 正答率${c.lo}〜${c.hi}％`;
-    return `${yr} ${sb}${rt} ${n}問`;
+    const sl = secLabel(c), kw = c.kw ? `「${c.kw}」` : '';
+    return `${yr} ${sl || sb}${kw ? ' ' + kw : ''}${rt} ${n}問`;
   }
   function renderDraft() {
     $('draftCard').style.display = '';
@@ -743,6 +824,8 @@
     for (const y in qd) for (const q of qd[y]) { q.y = +y; q.k = y + '-' + q.n; ALL.push(q); BY[q.k] = q; }
     YEARS = [...new Set(ALL.map(q => q.y))].sort((a, b) => a - b);
     if (!ALL.length) { $('curBar').innerHTML = '過去問のデータがまだ入っていない（管理者が取り込みを流す）'; return; }
+    let sd = null; try { sd = await Store.loadSec(); } catch (e) { sd = null; }
+    initSecTree(sd);
     initCondUI(); renderCur();
   }
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));

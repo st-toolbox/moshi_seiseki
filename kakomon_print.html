@@ -43,6 +43,21 @@ main{max-width:1180px;margin:0 auto;padding:18px 20px 80px;}
 .chip .c{font-size:13px;color:var(--g4);font-family:'DM Mono',monospace;}
 .chip .mq{width:52px;padding:1px 4px;border:1px solid var(--g3);border-radius:4px;font-size:14px;margin-left:2px;}
 .grp{margin-top:8px;}
+details.det>summary{cursor:pointer;list-style:none;}
+details.det>summary::-webkit-details-marker{display:none;}
+details.det>summary h2{margin:0;}
+details.det>summary h2::before{content:'▸';color:var(--g4);font-size:14px;}
+details.det[open]>summary h2::before{content:'▾';}
+details.det[open]>summary{margin-bottom:10px;}
+.det .txt.kw{width:320px;}
+.stree details{border-top:1px solid var(--g2);padding:4px 0;}
+.stree details>summary{cursor:pointer;font-size:15px;font-weight:600;padding:3px 0;}
+.stree details>summary .c,.stree .chip .c{font-size:13px;color:var(--g4);font-family:'DM Mono',monospace;font-weight:400;}
+.stree .ch{margin:4px 0 8px 14px;}
+.stree .ch .chips{margin:4px 0 0 18px;}
+.stree .chip.sm{padding:2px 9px;font-size:13.5px;}
+.stree .chip.zero{opacity:.45;}
+.stree .chip.part{border-style:dashed;border-color:var(--accent);}
 .grp-h{font-size:14px;font-weight:700;color:var(--g4);margin:8px 0 4px;display:flex;gap:8px;align-items:center;}
 .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:6px 0;}
 .row label{display:inline-flex;gap:6px;align-items:center;}
@@ -201,6 +216,18 @@ dialog::backdrop{background:rgba(0,0,0,.5);}
           <button class="btn sm" data-sq="all">全部</button><button class="btn sm" data-sq="none">外す</button></h2>
         <div id="subjects"></div>
       </div>
+      <details class="card det" id="detCard">
+        <summary><h2>詳しい条件（キーワード・章・節） <span class="sub" id="detSum">使っていない</span></h2></summary>
+        <div class="row">
+          <label>キーワード <input class="txt kw" id="kw" placeholder="例：復唱 伝導失語（空白で区切る）"></label>
+          <label><select class="sel" id="kwMode"><option value="any">どれかを含む</option><option value="all">全部を含む</option></select></label>
+          <button class="btn sm" id="kwClear">消す</button>
+        </div>
+        <div class="hint">問題文・a〜e の文・選択肢から探す（解説は探さない）。全角・半角、大文字・小文字は区別しない。</div>
+        <div class="grp-h" style="margin-top:14px">章・節（サイトのノートの科目→章→節） <button class="btn sm" id="secNone">全部外す</button></div>
+        <div class="hint">選ばなければ使わない。章を押すとその章の節が全部入る（もう一度押すと外れる）。数字は今の条件に合う問題数。上の「科目」とも重なる所だけが残る。</div>
+        <div class="stree" id="secTree"><span class="hint">節の表を読んでいる…</span></div>
+      </details>
       <div class="card">
         <h2>難易度 <span class="sub">サイトの利用者が初めて解いたときの正答率（低いほど難しい）</span></h2>
         <div class="row">
