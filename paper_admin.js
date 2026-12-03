@@ -305,12 +305,15 @@
     unloading();
     await examChanged();
   }
-  // この模試で使う用紙の見本（模試の名前にネクサス・国試塾があれば業者の用紙・それ以外は学校の用紙）
+  // この模試で使う用紙の見本：業者の用紙はその年度に業者から届いた回だけ（名前の「○年度」が今の年度＝4月はじまり）。
+  // 去年までの回は過去問として学校の用紙で受ける（運営者 2026-12-03）
   function renderUse() {
     const ex = currentExamName(), box = $('psUse');
     if (!ex) { box.hidden = true; box.innerHTML = ''; return; }
-    const NX = window.OMR_LAYOUT_NEXUS, nx = /ネクサス/.test(ex) && NX && NX.svg;
-    const KJ = window.OMR_LAYOUT_KOKUSHIJUKU, kj = !nx && /国試塾/.test(ex) && KJ && KJ.svg;
+    const now = new Date(), fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    const m = /(\d{4})年度/.exec(ex), cur = !!m && +m[1] >= fy;
+    const NX = window.OMR_LAYOUT_NEXUS, nx = cur && /ネクサス/.test(ex) && NX && NX.svg;
+    const KJ = window.OMR_LAYOUT_KOKUSHIJUKU, kj = cur && !nx && /国試塾/.test(ex) && KJ && KJ.svg;
     const fig = (svg, cap) => `<figure title="押すと大きくなる"><div>${svg}</div><figcaption>${cap}</figcaption></figure>`;
     box.innerHTML = kj
       ? `<div class="ps-use-tx"><b class="t">この模試で使う用紙：国試塾の用紙</b>業者から届いた用紙をそのまま使う（こちらでは刷らない）。午前（ピンク）は縦に25問ずつ4列、午後（青）は横に25問ずつ4段。左の端の黒い目印で位置を合わせるので、<b>用紙の左の端まで写す</b>。番号の欄は国試塾の番号なので、取り込むときに学生を選ぶ。<br>学校の用紙（<a data-go="1">マークシート印刷</a>で刷った用紙）・ネクサスの用紙で受けた分も読める。</div>
