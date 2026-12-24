@@ -1,4 +1,4 @@
-// 国家試験過去問対策アプリ（2年生用）先生の画面。全体（学年の様子・一覧／ます目・模試の前後の分析）・学生ごと・課題・登録した学生・設定。
+// 国家試験過去問対策アプリ（2年生用）先生の画面。全体（課題の進み・一覧・補講の候補・模試）・学生ごと・課題・登録した学生・設定。
 // 形は学生の画面と同じ（左の目次・上の帯）。
 // 読むのは ippo/ 全部と students・exams・responses（先生だけが読める）。学生の名前は students の name（学籍番号）で出す。
 let ME = null, META = null, STU = {}, MEM = {}, APP = {}, LOGALL = {}, ASG = {}, DRAFT = {}, CFG = {}, EXAMS = {};
@@ -96,18 +96,17 @@ async function writeRank() {
 function renderFacts() {
   if (!META) return;
   const wk = Date.now() - 7 * 864e5, ms = memUids();
-  let act = 0, kq = 0, paper = 0;
-  ms.forEach(u => { const R = summarize(LOGALL[u], META, wk); if (R.ev) act++; kq += R.nKq; paper += R.nPaper; });
+  let act = 0, kq = 0;
+  ms.forEach(u => { const R = summarize(LOGALL[u], META, wk); if (R.ev) act++; kq += R.nKq; });
   const ap = Object.keys(APP).filter(u => !MEM[u]).length, dr = Object.keys(DRAFT).filter(u => MEM[u]).length;
   const tg = CFG.target, dl = tg && tg.date ? Math.ceil((new Date(tg.date + 'T00:00:00') - new Date(day(Date.now()) + 'T00:00:00')) / 864e5) : null;
   const aq = askOpenN();
-  $('#facts').innerHTML = (aq ? `<span class="hot">質問の対応待ち<b>${aq}</b>件</span>` : '') + `<span>参加<b>${ms.length}</b>人</span><span>この1週間に動いた<b>${act}</b>人</span><span>この1週間の過去問<b>${kq}</b>問（紙 ${paper}）</span>`
-    + (ap ? `<span class="hot">申し込み待ち<b>${ap}</b>人</span>` : '') + (dl != null && dl >= 0 ? `<span>${esc(tg.name || '目標')}まで<b>${dl}</b>日</span>` : '');
+  $('#facts').innerHTML = `<span>この7日に使った<b>${act}</b>/${ms.length}人</span><span>過去問<b>${kq}</b>問</span>`
+    + (dl != null && dl >= 0 ? `<span>${esc(tg.name || '目標')}まで<b>${dl}</b>日</span>` : '');
   const t = cur();
   const v = (k, label, em, cls, icn) => `<button class="v top1${t === k ? ' on' : ''}" data-t="${k}">${ic(icn)}<span>${label}</span>${em ? `<em class="${cls || ''}">${em}</em>` : ''}</button>`;
-  $('#tabs').innerHTML = '<h3>学生を見る</h3>' + v('all', '全体', aq ? '質問' + aq : (ms.length ? ms.length + '人' : ''), aq ? 'hot' : '', 'map') + v('stu', '学生ごと', act ? act + '人' : '', '', 'chart')
-    + '<h3>動かす</h3>' + v('mem', '登録した学生', ap ? '待ち' + ap : (ms.length ? ms.length + '人' : ''), ap ? 'hot' : '', 'users') + v('task', '課題', dr ? 'AI' + dr : '', '', 'target') + v('cfg', '設定', '', '', 'gear')
-    + (dl != null && dl >= 0 ? `<div class="count"><div class="lab">${esc(tg.name || '目標')}（${esc(tg.date)}）まで</div><div class="d">あと ${dl} 日</div></div>` : '');
+  $('#tabs').innerHTML = '<h3>学生を見る</h3>' + v('all', '全体', aq ? '質問' + aq : '', 'hot', 'map') + v('stu', '学生ごと', '', '', 'chart')
+    + '<h3>動かす</h3>' + v('task', '課題', dr ? 'AI' + dr : '', '', 'target') + v('mem', '登録した学生', ap ? '待ち' + ap : '', 'hot', 'users') + v('cfg', '設定', '', '', 'gear');
 }
 
 // ===== 全体の地図（学生×一歩ずつの回） =====
@@ -182,42 +181,26 @@ function csv(rows, name) {
 
 // ===== 登録した学生（11/27 運営者「学生の登録がリストで見えるように」）=====
 // 申し込み待ちと参加中を1つの表に。AI分析の同意（入れた名前・日・証拠の画像）も同じ行に出す。名前と画像は先生だけが見られる
+// 出すのは参加者と申し込みだけ。足す欄も参加者と同じ学年（と学年の無い人）だけ＝3年生は使わない（12/25）
 function renderMem() {
-  const gakus = Array.from(new Set(Object.values(STU).map(s => s.gakunen).filter(Boolean).concat(['1年', '2年', '3年']))).sort();
-  const gsel = (uid) => `<select data-g="${uid}"><option value="">学年はそのまま${gk(uid) ? '（' + esc(gk(uid)) + '）' : ''}</option>${gakus.map(g => `<option ${g === '2年' && !gk(uid) ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>`;
-  const ap = Object.keys(APP).filter(u => !MEM[u]), ms = memUids();
-  const all = ap.concat(ms).map(u => { const c = consOf(u), R = META ? summarize(LOGALL[u], META) : {}; return { u, wait: !MEM[u], at: MEM[u] ? MEM[u].at : APP[u].at, c, last: R.last || 0 }; });
-  const nAi = all.filter(r => r.c && r.c.ai).length, nNo = all.length - nAi;
-  const F = window._mf || 'all';
-  const FL = { all: ['全部', all.length], wait: ['申し込み待ち', ap.length], mem: ['参加中', ms.length], noai: ['同意なし・未回答', nNo] };
-  const rows = all.filter(r => F === 'all' || (F === 'wait' ? r.wait : F === 'mem' ? !r.wait : !(r.c && r.c.ai)))
-    .sort((x, y) => (y.wait - x.wait) || (nm(x.u) < nm(y.u) ? -1 : 1));
-  let h = '<div class="tbar"><h1>登録した学生</h1></div>';
-  h += `<div class="stats">
-    <div class="card"><div class="lab">登録</div><div class="big">${all.length}<small>人</small></div></div>
-    <div class="card"><div class="lab">参加中</div><div class="big">${ms.length}<small>人</small></div></div>
-    <div class="card${ap.length ? ' hot' : ''}"><div class="lab">申し込み待ち</div><div class="big">${ap.length}<small>人</small></div></div>
-    <div class="card"><div class="lab">AI分析に同意</div><div class="big">${nAi}<small>人</small></div><span class="mut">同意なし・未回答 ${nNo}人</span></div></div>`;
-  h += `<div class="mrow"><div class="seg" id="mF">${Object.entries(FL).map(([k, [t, n]]) => `<button data-f="${k}" class="${k === F ? 'on' : ''}">${t} ${n}</button>`).join('')}</div><button class="btn sub sm" id="mCsv">CSV</button></div>`;
-  const st = r => r.wait ? '<span class="chip wait">申し込み待ち</span>' : '<span class="chip on">参加中</span>';
-  const ai = r => !r.c ? '<span class="mut">未回答</span>' : (r.c.ai ? '<b>同意</b>' : '同意しない') + (r.c.n > 1 ? ` <span class="mut">${r.c.n}回目</span>` : '');
-  h += rows.length ? `<div class="tw"><table class="mlist"><tr><th>学籍番号</th><th>状態</th><th>申し込み・許可</th><th>AI分析</th><th>名前</th><th>最後に使った日</th><th>学年</th><th></th></tr>`
-    + rows.map(r => `<tr><td class="mn">${esc(nm(r.u))}</td><td>${st(r)}</td><td class="n">${r.at ? md(r.at) : ''}</td><td>${ai(r)}</td><td>${esc(dispName(r.u))} <button class="btn sub sm" data-nme="${r.u}">${dispName(r.u) ? '変える' : '名前を入れる'}</button>${r.c ? ` <button class="btn sub sm" data-cimg="${r.u}/${r.c.id}">同意の証拠</button>` : ''}</td><td class="n">${r.last ? md(r.last) : '—'}</td>`
-      + (r.wait ? `<td>${gsel(r.u)}</td><td class="nw"><button class="btn sm" data-ok="${r.u}">許可</button> <button class="btn ng sm" data-no="${r.u}">見送り</button></td>`
-        : `<td>${esc(gk(r.u))}</td><td class="nw"><button class="btn sub sm" data-see="${r.u}">取り組み</button> <button class="btn ng sm" data-rm="${r.u}">外す</button></td>`) + '</tr>').join('') + '</table></div>'
-    : `<p class="mut">${all.length ? 'この条件の学生はいません。' : 'まだ誰も登録していません。下のURLを学生に伝えてください。'}</p>`;
-  h += `<div class="card murl"><b>学生に伝えるURL</b> <a href="index.html" id="stuUrl"></a> <button class="btn sub sm" id="cpUrl">URLをコピー</button></div>`;
-  const others = Object.keys(STU).filter(u => !MEM[u] && !APP[u] && /^(OE|oe)/.test(STU[u].email || '')).sort((a, b) => nm(a) < nm(b) ? -1 : 1);
-  h += `<details class="dmore"><summary>申し込みなしで足す</summary><p class="mut">成績分析アプリに一度ログインした学生から選べます。名簿に無い学生は、学生の画面に一度ログインしてもらうと出ます。</p>
-    <div class="row"><select id="addU"><option value="">学生を選ぶ</option>${others.map(u => `<option value="${u}">${esc(nm(u))}　${esc(gk(u))}</option>`).join('')}</select>${gsel('_add')}<button class="btn sm" id="addGo">足す</button></div></details>`;
-  h += '<p class="mut">課題の下書きでAIに渡すのは「同意」の学生の集計だけ（学籍番号・名前は渡さない）。同意で入れた名前と証拠の画像は先生だけが見られます。「外す」は参加を止めるだけで、記録は残ります。</p>';
+  const g0 = mainG() || '2年', ap = Object.keys(APP).filter(u => !MEM[u]), ms = memUids();
+  const info = u => ({ u, wait: !MEM[u], at: (MEM[u] || APP[u]).at, c: consOf(u), last: (META ? summarize(LOGALL[u], META) : {}).last || 0 });
+  const W = ap.map(info), rows = ms.map(info);
+  const other = u => gk(u) && gk(u) !== g0 ? ` <span class="chip wait">${esc(gk(u))}</span>` : '';
+  let h = `<div class="tbar"><h1>登録した学生</h1><span class="mut">${ms.length}人</span><span class="r no-print"><button class="btn sub sm" id="cpUrl">学生用のURLをコピー</button><button class="btn sub sm" id="mCsv">CSV</button></span></div>`;
+  if (W.length) h += `<section class="blk"><h2>申し込み待ち<span>${W.length}人</span></h2><table class="mlist"><tr><th>学籍番号</th><th>申し込み</th><th></th></tr>${W.map(r => `<tr><td class="mn">${esc(nm(r.u))}${other(r.u)}</td><td>${r.at ? md(r.at) : ''}</td><td class="nw r"><button class="btn sm" data-ok="${r.u}">許可</button> <button class="btn ng sm" data-no="${r.u}">見送り</button></td></tr>`).join('')}</table></section>`;
+  h += rows.length ? `<section class="blk"><div class="tw"><table class="mlist"><tr><th>学生</th><th>最後に使った日</th><th>AI分析</th><th></th></tr>`
+    + rows.map(r => `<tr><td class="mn"><button class="lnk" data-see="${r.u}">${esc(nmx(r.u))}</button>${other(r.u)}</td><td>${r.last ? md(r.last) : '<span class="mut">まだ</span>'}</td><td>${!r.c ? '<span class="mut">未回答</span>' : `<button class="lnk" data-cimg="${r.u}/${r.c.id}" title="同意の画像を開く">${r.c.ai ? '同意' : '同意しない'}</button>`}</td><td class="nw r"><button class="btn sub sm" data-nme="${r.u}">名前</button> <button class="btn ng sm" data-rm="${r.u}">外す</button></td></tr>`).join('') + '</table></div></section>'
+    : '<p class="mut">まだ誰も登録していません。右上の「学生用のURLをコピー」で学生に伝えてください。</p>';
+  const others = Object.keys(STU).filter(u => !MEM[u] && !APP[u] && (!gk(u) || gk(u) === g0) && /^(OE|oe)/.test(STU[u].email || '')).sort((a, b) => nm(a) < nm(b) ? -1 : 1);
+  if (others.length) h += `<details class="dmore"><summary>申し込みなしで足す</summary><div class="row"><select id="addU"><option value="">学生を選ぶ</option>${others.map(u => `<option value="${u}">${esc(nm(u))}</option>`).join('')}</select><button class="btn sm" id="addGo">足す</button></div></details>`;
+  h += '<p class="mut">「外す」は参加を止めるだけで、記録は残ります。名前と同意の画像は先生だけが見られ、AIには渡しません。</p>';
   $('#tab-mem').innerHTML = h;
   const url = location.href.replace(/teacher\.html.*$/, 'index.html');
-  $('#stuUrl').textContent = url; $('#stuUrl').href = url;
   $('#cpUrl').onclick = () => navigator.clipboard && navigator.clipboard.writeText(url).then(() => { $('#cpUrl').textContent = 'コピーしました'; });
-  $$('#mF button').forEach(b => b.onclick = () => { window._mf = b.dataset.f; renderMem(); });
-  $('#mCsv').onclick = () => csv([['学籍番号', '状態', '申し込み・許可', 'AI分析', '最後に使った日', '学年']].concat(rows.map(r => [nm(r.u), r.wait ? '申し込み待ち' : '参加中', r.at ? day(r.at) : '', !r.c ? '未回答' : r.c.ai ? '同意' : '同意しない', r.last ? day(r.last) : '', gk(r.u)])), '過去問対策_登録_' + day(Date.now()) + '.csv');
-  const admit = async (u, g) => {
+  $('#mCsv').onclick = () => csv([['学籍番号', '名前', '状態', '申し込み・許可', 'AI分析', '最後に使った日']].concat(W.concat(rows).map(r => [nm(r.u), dispName(r.u), r.wait ? '申し込み待ち' : '参加中', r.at ? day(r.at) : '', !r.c ? '未回答' : r.c.ai ? '同意' : '同意しない', r.last ? day(r.last) : ''])), '過去問対策_登録_' + day(Date.now()) + '.csv');
+  const admit = async u => {
+    const g = gk(u) ? '' : g0;  // 学年の無い人だけ、参加者と同じ学年を入れる
     const up = {};
     up['ippo/members/' + u] = { email: (STU[u] && STU[u].email) || (APP[u] && APP[u].email) || '', at: TS, by: ME.email };
     up['ippo/apply/' + u] = null;
@@ -225,13 +208,13 @@ function renderMem() {
     await db.ref().update(up);
     if (g) { STU[u] = STU[u] || {}; STU[u].gakunen = g; }
   };
-  $$('[data-ok]').forEach(b => b.onclick = () => admit(b.dataset.ok, $(`[data-g="${b.dataset.ok}"]`).value).catch(e => alert(e.message)));
+  $$('[data-ok]').forEach(b => b.onclick = () => admit(b.dataset.ok).catch(e => alert(e.message)));
   $$('[data-no]').forEach(b => b.onclick = () => confirm(nmx(b.dataset.no) + ' の申し込みを見送りますか？') && db.ref('ippo/apply/' + b.dataset.no).remove());
   $$('[data-cimg]').forEach(b => b.onclick = () => consImg(b.dataset.cimg));
   $$('[data-nme]').forEach(b => b.onclick = () => nameModal(b.dataset.nme));
   $$('[data-see]').forEach(b => b.onclick = () => { location.hash = 'stu/' + b.dataset.see; });
   $$('[data-rm]').forEach(b => b.onclick = () => confirm(nmx(b.dataset.rm) + ' を外しますか？（記録は残ります）') && db.ref('ippo/members/' + b.dataset.rm).remove());
-  $('#addGo').onclick = () => { const u = $('#addU').value; if (!u) return; admit(u, $('[data-g="_add"]').value).catch(e => alert(e.message)); };
+  if ($('#addGo')) $('#addGo').onclick = () => { const u = $('#addU').value; if (!u) return; admit(u).catch(e => alert(e.message)); };
 }
 
 // ===== 取り組み =====
@@ -325,7 +308,7 @@ function studyLogBind(u) {
 
 // ===== 学生ごと（12/01 運営者「1人を詳しく見るもの」）=====
 // 日ごとのグラフ（時間・数）・基礎学習の回ごとの進み（ます目1行）・科目ごと・過去問の科目別と 科目→章→節・模試の前後・学習記録・質問
-// ===== 伸び（模試の前後） =====
+// ===== 模試の点 =====
 const examList = () => Object.entries(EXAMS).filter(([, v]) => !v.noCalc).map(([k, v]) => ({ k, date: v.date || '' })).sort((a, b) => (b.date || '0') < (a.date || '0') ? -1 : 1);
 async function resp(ex) { if (!(ex in RESP)) RESP[ex] = (await get('responses/' + ex)) || {}; return RESP[ex]; }
 function score(ex, uid) {
@@ -343,98 +326,6 @@ function catP(sc, names) { let c = 0, t = 0; names.forEach(n => { const o = sc.c
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const f1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1);
 const sg = v => v == null ? '—' : (v > 0 ? '+' : '') + f1(v);
-function corr(xs, ys) {
-  const n = xs.length; if (n < 3) return null;
-  const mx = avg(xs), my = avg(ys); let a = 0, b = 0, c = 0;
-  for (let i = 0; i < n; i++) { a += (xs[i] - mx) * (ys[i] - my); b += (xs[i] - mx) ** 2; c += (ys[i] - my) ** 2; }
-  return b && c ? a / Math.sqrt(b * c) : null;
-}
-function renderGain() {
-  const el = examList();
-  const opt = sel => el.map(e => `<option value="${esc(e.k)}" ${e.k === sel ? 'selected' : ''}>${esc(e.k)}${e.date ? '（' + esc(e.date) + '）' : ''}</option>`).join('');
-  const gakus = Array.from(new Set(Object.values(STU).map(s => s.gakunen).filter(Boolean))).sort();
-  const g = window._gain || {};
-  $('#gainBox').innerHTML = '<p class="mut">前と後の2つの模試の点を比べ、そのあいだの基礎学習の取り組みで分けます。両方の模試を午前・午後とも出した学生だけを数えます。</p>' + `
-  <div class="card">
-    <div class="row"><label>前の模試 <select id="gA"><option value="">選ぶ</option>${opt(g.a)}</select></label></div>
-    <div class="row"><label>後の模試 <select id="gB"><option value="">選ぶ</option>${opt(g.b)}</select></label></div>
-    <div class="row"><label>取り組みを数える期間 <input type="date" id="gF" value="${g.f || ''}"> 〜 <input type="date" id="gT" value="${g.t || ''}"></label><span class="mut">（模試を選ぶと、前の模試の翌日〜後の模試の前日が入る）</span></div>
-    <div class="row"><label>学年 <select id="gG"><option value="">全部</option>${gakus.map(x => `<option ${x === g.g ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-      <label>「しっかり」の境目 <input type="number" id="gH" value="${g.h || 300}" style="width:6em"> 分</label>
-      <label>科目を「やった」とする進み <input type="number" id="gS" value="${g.s || 30}" style="width:5em"> %</label>
-      <button class="btn" id="gGo">比べる</button></div>
-  </div><div id="gOut"></div>`;
-  const setDates = () => {
-    const a = EXAMS[$('#gA').value], b = EXAMS[$('#gB').value];
-    if (a && a.date) $('#gF').value = day(new Date(a.date + 'T00:00:00').getTime() + 864e5);
-    if (b && b.date) $('#gT').value = day(new Date(b.date + 'T00:00:00').getTime() - 864e5);
-  };
-  $('#gA').onchange = setDates; $('#gB').onchange = setDates;
-  $('#gGo').onclick = () => gain().catch(e => { $('#gOut').innerHTML = '<p>計算できませんでした：' + esc(e.message) + '</p>'; });
-  if (g.a && g.b) gain();
-}
-async function gain() {
-  const a = $('#gA').value, b = $('#gB').value;
-  if (!a || !b || a === b) { alert('前と後の模試を別々に選んでください'); return; }
-  const F = $('#gF').value, Tt = $('#gT').value;
-  if (!F || !Tt) { alert('取り組みを数える期間を入れてください（模試の日付が無いときは手で）'); return; }
-  const from = new Date(F + 'T00:00:00').getTime(), to = new Date(Tt + 'T00:00:00').getTime() + 864e5;
-  const G = $('#gG').value, H = +$('#gH').value || 300, SP = (+$('#gS').value || 30) / 100;
-  window._gain = { a, b, f: F, t: Tt, g: G, h: H, s: SP * 100 };
-  $('#gOut').innerHTML = '<p class="mut">模試の答えを読み込み中…</p>';
-  await Promise.all([resp(a), resp(b)]);
-  const uids = Array.from(new Set(Object.keys(RESP[a]).concat(Object.keys(RESP[b]))));
-  const rows = [];
-  let skip = 0;
-  uids.forEach(u => {
-    if (G && gk(u) !== G) return;
-    const A = score(a, u), B = score(b, u);
-    if (!A || !B || A.parts < 2 || B.parts < 2) { if (A || B) skip++; return; }
-    const R = summarize(LOGALL[u], META, from, to);
-    rows.push({ u, A, B, d: B.p - A.p, min: mins(R.time), R, mem: !!MEM[u] });
-  });
-  if (!rows.length) { $('#gOut').innerHTML = `<p>両方の模試を出した学生がいません（片方だけ ${skip} 人）。</p>`; return; }
-  const grp = [['やっていない', r => r.min === 0 && !r.R.nStep], ['少し（' + H + '分未満）', r => !(r.min === 0 && !r.R.nStep) && r.min < H], ['しっかり（' + H + '分以上）', r => r.min >= H]];
-  let h = `<h2>全体（${rows.length}人${skip ? '・片方だけの ' + skip + ' 人は外した' : ''}）</h2><table><tr><th>取り組み</th><th class="n">人数</th><th class="n">前の平均</th><th class="n">後の平均</th><th class="n">伸び（点の%）</th></tr>`;
-  grp.forEach(([name, fn]) => {
-    const r = rows.filter(fn);
-    h += `<tr><td>${esc(name)}</td><td class="n">${r.length}</td><td class="n">${f1(avg(r.map(x => x.A.p)))}%</td><td class="n">${f1(avg(r.map(x => x.B.p)))}%</td><td class="n"><b>${sg(avg(r.map(x => x.d)))}</b></td></tr>`;
-  });
-  const rr = corr(rows.map(r => r.min), rows.map(r => r.d));
-  h += `</table><p class="mut">点は正答数÷問題数（%）で比べる＝模試ごとの問題数の違いを消す。取り組みと伸びの相関 r = ${rr == null ? '—' : rr.toFixed(2)}（人数が少ないうちは目安）。前の点が低い人ほど伸びやすいので、群の差だけで効いたとは言えない。</p>`;
-  // 散布図
-  const W = 640, Hh = 320, P = 40, mxX = Math.max(60, ...rows.map(r => r.min)), mxY = Math.max(5, ...rows.map(r => Math.abs(r.d)));
-  const X = v => P + v / mxX * (W - P - 10), Y = v => Hh / 2 - v / mxY * (Hh / 2 - 20);
-  h += `<h3>取り組み時間（横）と伸び（縦）</h3><svg class="scatter" viewBox="0 0 ${W} ${Hh}"><line x1="${P}" y1="${Y(0)}" x2="${W - 10}" y2="${Y(0)}" stroke="#999"/><line x1="${P}" y1="10" x2="${P}" y2="${Hh - 10}" stroke="#999"/>
-    <text x="${P - 4}" y="${Y(mxY) + 4}" font-size="11" text-anchor="end">+${Math.round(mxY)}</text><text x="${P - 4}" y="${Y(-mxY) + 4}" font-size="11" text-anchor="end">-${Math.round(mxY)}</text><text x="${P - 4}" y="${Y(0) + 4}" font-size="11" text-anchor="end">0</text>
-    <text x="${W - 10}" y="${Hh - 2}" font-size="11" text-anchor="end">${mxX}分</text>
-    ${rows.map(r => `<circle cx="${X(r.min)}" cy="${Y(r.d)}" r="5" fill="${r.mem ? '#4f46e5' : '#999'}" fill-opacity=".7"><title>${esc(nmx(r.u))} ${r.min}分 ${sg(r.d)}</title></circle>`).join('')}</svg>
-    <p class="mut">青＝参加者・灰＝参加していない学生。点にカーソルを当てると学籍番号が出ます。</p>`;
-  // 科目ごと
-  h += `<h2>科目ごと（その科目を基礎学習でやった人とやっていない人）</h2><p class="mut">「やった」＝期間の中でその科目の歩と過去問の ${Math.round(SP * 100)}% 以上に答えた。模試の科目名で点を取る。</p><table><tr><th>科目</th><th class="n">やった人</th><th class="n">その伸び</th><th class="n">やっていない人</th><th class="n">その伸び</th><th class="n">差</th></tr>`;
-  const within = {};
-  META.list.forEach(k => {
-    const s = META.S[k]; const did = [], not = [];
-    rows.forEach(r => {
-      const pa = catP(r.A, s.mock), pb = catP(r.B, s.mock);
-      if (!pa || !pb) return;
-      const dd = pb.p - pa.p, yes = (r.R.subj[k].done / s.total) >= SP;
-      (yes ? did : not).push(dd);
-      const w = within[r.u] || (within[r.u] = { y: [], n: [] }); (yes ? w.y : w.n).push(dd);
-    });
-    if (!did.length && !not.length) return;
-    const ad = avg(did), an = avg(not);
-    h += `<tr><td>${esc(s.name)}<span class="mut">（${esc(s.mock.join('・'))}）</span></td><td class="n">${did.length}</td><td class="n">${sg(ad)}</td><td class="n">${not.length}</td><td class="n">${sg(an)}</td><td class="n"><b>${ad != null && an != null ? sg(ad - an) : '—'}</b></td></tr>`;
-  });
-  h += '</table>';
-  const ws = Object.entries(within).filter(([, w]) => w.y.length && w.n.length).map(([u, w]) => ({ u, v: avg(w.y) - avg(w.n) }));
-  h += `<h3>同じ学生の中で比べる</h3><p>やった科目の伸び − やっていない科目の伸び（両方ある学生 ${ws.length} 人の平均）：<b>${ws.length ? sg(avg(ws.map(x => x.v))) : '—'}</b> 点の%</p><p class="mut">学生ごとの力の差を消して比べる見方。プラスなら、やった科目のほうが伸びている。</p>`;
-  h += `<h3>学生ごと</h3><div class="row"><button class="btn sub sm" id="gCsv">CSV</button></div><table><tr><th>学籍番号</th><th>参加</th><th class="n">前</th><th class="n">後</th><th class="n">伸び</th><th class="n">時間</th><th class="n">歩</th></tr>` +
-    rows.sort((x, y) => y.d - x.d).map(r => `<tr><td>${esc(nmx(r.u))}</td><td>${r.mem ? '○' : ''}</td><td class="n">${f1(r.A.p)}%</td><td class="n">${f1(r.B.p)}%</td><td class="n">${sg(r.d)}</td><td class="n">${r.min}分</td><td class="n">${r.R.nStep}</td></tr>`).join('') + '</table>';
-  $('#gOut').innerHTML = h;
-  $('#gCsv').onclick = () => csv([['学籍番号', '学年', '参加', '前%', '後%', '伸び', '分', '歩']].concat(rows.map(r => [nm(r.u), gk(r.u), r.mem ? 1 : 0, f1(r.A.p), f1(r.B.p), f1(r.d), r.min, r.R.nStep])), '基礎学習_伸び_' + day(Date.now()) + '.csv');
-}
-
 // ===== 課題 =====
 // 決まった手順の提案：最近の模試で弱い科目 × まだ終わっていない回 × 出題の多さ（回の終わりの過去問の数）
 async function latestScore(u) {
@@ -468,7 +359,7 @@ async function drawTask() {
       <p>提案の回：${S.pages.map(id => esc(META.P[id].sname + ' 第' + META.P[id].no + '回')).join('、') || 'なし'}</p><button class="btn sub sm" id="useS">この提案を下の欄に入れる</button>`;
     const d = DRAFT[u];
     if (d) left += `<h3>AIの下書き <span class="mut">${d.at ? md(d.at) : ''}</span></h3><div class="card"><b>${esc(d.title || '')}</b><p>${(d.pages || []).filter(id => META.P[id]).map(id => esc(META.P[id].sname + ' 第' + META.P[id].no + '回 ' + META.P[id].title)).join('<br>')}</p><div style="white-space:pre-wrap">${esc(d.note || '')}</div>${d.why ? `<p class="mut">理由：${esc(d.why)}</p>` : ''}<button class="btn sub sm" id="useD">下書きを下の欄に入れる</button></div>`;
-    else left += '<p class="mut">AIの下書きはまだありません（ippo2_ai_draft.py を流すと入ります）。</p>';
+    else left += '<p class="mut">AIの下書きはまだありません。</p>';
     const as = Object.entries(ASG[u] || {}).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
     left += '<h3>出した課題</h3>' + (as.length ? '<table>' + as.map(([k, a]) => { const pd = (a.pages || []).filter(id => R.pages[id] && R.pages[id].complete).length; return `<tr><td>${esc(a.title)}<br><span class="mut">${a.at ? md(a.at) : ''}${a.due ? '・' + esc(a.due) + 'まで' : ''}</span></td><td class="n">回 ${pd} / ${(a.pages || []).length}</td><td><button class="btn ng sm" data-del="${k}">消す</button></td></tr>`; }).join('') + '</table>' : '<p class="mut">まだありません。</p>');
     window._sug = S; window._dr = d;
@@ -510,12 +401,11 @@ async function drawTask() {
 // ===== 設定 =====
 function renderCfg() {
   const t = CFG.target || {};
-  $('#tab-cfg').innerHTML = phead('gear', '動かす', '設定', '目標の日・過去問の解説の公開・学生のホームに出すお知らせ。', '') + `<div class="card"><h3>目標（学生のホームに「あと何日」を出す）</h3>
+  $('#tab-cfg').innerHTML = phead('gear', '動かす', '設定', '', '') + `<div class="card"><h3>目標（学生のホームに「あと何日」を出す）</h3>
     <div class="row"><label>名前 <input id="cN" value="${esc(t.name || '')}" placeholder="例：12/24 模試"></label><label>日付 <input type="date" id="cD" value="${esc(t.date || '')}"></label></div>
-    <h3>過去問の解説</h3><label class="chk"><input type="checkbox" id="cX"${CFG.kxOpen ? ' checked' : ''}> 学生に選択肢ごとの解説も見せる（外している間は、はじめの全体の解説だけ。選択肢ごとの解説はDBのルールでも読めない）</label>
+    <h3>過去問の解説</h3><label class="chk"><input type="checkbox" id="cX"${CFG.kxOpen ? ' checked' : ''}> 学生に選択肢ごとの解説も見せる（外すと、全体の解説だけ）</label>
     <h3>お知らせ（学生のホームの上に出す）</h3><textarea id="cM">${esc(CFG.notice || '')}</textarea>
-    <div class="row"><button class="btn" id="cGo">保存</button></div></div>
-    <p class="mut">中身（基礎学習の回・過去問）は ippo2_upload.py で入れる。小テストは ippo/quiz に入れると学生の「小テスト」に出る。</p>`;
+    <div class="row"><button class="btn" id="cGo">保存</button></div></div>`;
   $('#cGo').onclick = async () => {
     const NC = { target: { name: $('#cN').value.trim(), date: $('#cD').value }, notice: $('#cM').value.trim(), kxOpen: $('#cX').checked, at: TS, by: ME.email };
     await db.ref('ippo/config').update(NC); CFG = Object.assign({}, CFG, NC);  // 作業報告の課題（sets）を消さない

@@ -3,7 +3,7 @@
 // 過去問（ippo/log）と模試（responses）は、同じ節の鍵（科目|章|節）でつなぐ。模試の点は今の正答で数え直し、「解なし」と計算に入れない模試は除く。
 // 数の約束：記録なしと0点を分ける・10問未満は正解率にしない・難しさは「同じ問題を解いた受験生の正答率」と比べて見る。
 
-const OV = { g: null, view: 'list', sort: 'last', dir: -1, per: 14, unit: 'sec', more: false, wmore: false };
+const OV = { view: 'list', sort: 'last', dir: -1, per: 14, unit: 'sec', more: false, wmore: false };
 const SV = { per: 14, more: false };
 const DAY = 864e5, NMIN = 10;
 const MX = { L: [], ready: false, v: 0 };
@@ -82,15 +82,17 @@ function mkOne(e, u) {
 const clsOf = (e, us) => { const a = us.map(u => e.by[u]).filter(s => s && s.pt === e.pt); return a.length ? { n: a.length, avg: avg(a.map(s => s.c)), v: a.map(s => s.c), t: a[0].t } : null; };
 
 // ===== 学生 =====
-const mkUids = () => { const s = new Set(); MX.L.forEach(e => Object.keys(e.by).forEach(u => s.add(u))); return s; };
-const people = () => Array.from(new Set(memUids().concat(Array.from(mkUids())))).sort((a, b) => nm(a) < nm(b) ? -1 : 1);
-const grades = () => Array.from(new Set(people().map(gk).filter(Boolean))).sort();
-function curG() {
-  const gs = grades();
-  if (OV.g === null) { if (!memUids().length) return ''; const c = {}; memUids().forEach(u => { c[gk(u)] = (c[gk(u)] || 0) + 1; }); OV.g = Object.keys(c).filter(Boolean).sort((a, b) => c[b] - c[a])[0] || ''; }
-  return OV.g && gs.indexOf(OV.g) < 0 ? '' : OV.g;
-}
-const group = g => people().filter(u => !g || gk(u) === g);
+// 出すのは参加している学生だけ（2026-12-25 運営者「3年生は使わない」）。学年の数字は決め打ちしない＝4月に学年が上がっても消えない
+const people = () => memUids();
+// クラス＝参加者にいちばん多い学年。模試のクラスの平均は、その学年で受けた全員（参加していない人は点だけ・名前は出さない）
+function mainG() { const c = {}; memUids().forEach(u => { const g = gk(u); if (g) c[g] = (c[g] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; }
+const clsUs = e => { const g = mainG(); return Object.keys(e.by).filter(u => MEM[u] || (g && gk(u) === g)); };
+const mocks = () => MX.L.filter(e => clsUs(e).length);
+// 過去問3年分（新しい3回）：解いた数・いま○の数
+let Y3 = null;
+function y3() { if (!Y3) { const ys = (KQ.allYears || []).slice(-3).map(String); Y3 = { ys, n: ys.reduce((a, y) => a + (KQ.q[y] || []).length, 0) }; } return Y3; }
+function prog3(R) { const s = new Set(y3().ys); let n = 0, ok = 0; Object.entries(R.kq).forEach(([id, k]) => { if (s.has(id.split('-')[0])) { n++; if (k.ok) ok++; } }); return { n, ok }; }
+const left331 = () => { const d = new Date(), e = new Date(d.getFullYear() + (d.getMonth() > 2 ? 1 : 0), 2, 31, 23, 59); return Math.max(1, Math.ceil((e - d) / DAY)); };
 function pm(u) {
   const key = LOAD_AT + '|' + MX.v; if (PMC.key !== key) { PMC.key = key; PMC.m = {}; }
   if (PMC.m[u]) return PMC.m[u];
@@ -101,7 +103,7 @@ function pm(u) {
   return (PMC.m[u] = { u, R, W, P, T: kst(R), mk, ms, idle: R.last ? Math.floor((now - R.last) / DAY) : null });
 }
 // 模試の、クラスの平均との差（点）。同じ出し方の人どうし
-function mkDiff(x) { const us = Object.keys(x.e.by).filter(u => gk(u) === gk(x.u || '') || !x.u), c = clsOf(x.e, us); return c && x.s.pt === x.e.pt ? x.s.c - c.avg : null; }
+function mkDiff(x) { const c = clsOf(x.e, clsUs(x.e)); return c && x.s.pt === x.e.pt ? x.s.c - c.avg : null; }
 const mkD = (m, x) => mkDiff({ e: x.e, s: x.s, u: m.u });
 const notes = u => Object.entries(TNOTE[u] || {}).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
 
@@ -171,12 +173,12 @@ const DIFN = '受験生との差＝本人が解いた同じ問題の、一般の
 // ===== 全体 =====
 const SORT = {
   name: r => nm(r.u), last: r => r.R.last || 0, w7: r => r.W.time, kq: r => r.R.nKq, kp: r => r.T['*'] && r.T['*'].n >= NMIN ? r.T['*'].f / r.T['*'].n : -1,
-  pages: r => r.R.done, mock: r => { const x = r.mk[r.mk.length - 1]; return x ? x.s.p : -1; }, task: r => { const a = assignStat(r.u, r.R); return a.n ? a.done / a.n : -1; },
+  y3: r => prog3(r.R).n, mock: r => { const x = r.mk[r.mk.length - 1]; return x ? x.s.p : -1; }, task: r => { const a = assignStat(r.u, r.R); return a.n ? a.done / a.n : -1; },
 };
 function renderAll() {
   if (!META) return;
-  const g = curG(), us = group(g), box = $('#tab-all'), gs = grades();
-  let h = `<div class="tbar"><h1>全体</h1>${gs.length > 1 ? `<span class="sgm" id="oG">${gs.concat(['']).map(x => `<button data-g="${esc(x)}" class="${x === g ? 'on' : ''}">${x ? esc(x) + '生' : '全員'}<small>${group(x).length}</small></button>`).join('')}</span>` : ''}
+  const us = people(), box = $('#tab-all');
+  let h = `<div class="tbar"><h1>全体</h1>
     <span class="r no-print"><button class="btn sub sm" id="oRl">最新にする</button><button class="btn sub sm" id="oCsv">CSV</button><button class="btn sub sm" id="oPr">${ic('print')}印刷</button></span></div>`;
   if (!us.length) { box.innerHTML = h + '<p class="mut">参加している学生はまだいません。「登録した学生」で申し込みを許可してください。</p>' + askBoxHtml(); askBind(); return; }
   const M = us.map(pm);
@@ -184,30 +186,34 @@ function renderAll() {
   const FL = M.map(m => ({ m, f: flags(m) })).filter(x => x.f.length).sort((a, b) => a.f[0].pr - b.f[0].pr || b.f.length - a.f.length);
   const shown = OV.more ? FL : FL.slice(0, 6);
   h += `<section class="blk call"><h2>きょう声をかける<span>${FL.length ? FL.length + '人' : ''}</span></h2>`;
+  const apN = Object.keys(APP).filter(u => !MEM[u]).length;
+  if (apN) h += `<p><a href="#mem">申し込み待ちが${apN}人います</a></p>`;
   h += FL.length ? '<ul class="calls">' + shown.map(({ m, f }) => `<li><a class="nm" href="#stu/${m.u}">${esc(nmx(m.u))}</a><span class="wh">${f.slice(0, 2).map(x => `<span>${esc(x.t)}</span>`).join('')}</span>${f[0].k === 'ask' ? `<button class="lnk nx" data-aq>${esc(f[0].a)}</button>` : `<span class="nx">${esc(f[0].a)}</span>`}${f.every(x => x.k === 'ask') ? '<span></span>' : `<button class="btn sub sm no-print" data-talk="${m.u}" data-why="${f.map(x => x.k).join(',')}">声をかけた</button>`}</li>`).join('') + '</ul>'
     + (FL.length > 6 ? `<button class="lnk no-print" id="oMore">${OV.more ? '6人までにする' : `ほか ${FL.length - 6}人も見る`}</button>` : '')
-    : '<p class="mut">きょう気になる学生はいません。</p>';
+    : apN ? '' : '<p class="mut">きょう気になる学生はいません。</p>';
   h += '</section>';
   if (askList().length) h += `<details class="dmore" id="askD"${window._ask ? ' open' : ''}><summary>学生からの質問${askOpenN() ? '（対応待ち ' + askOpenN() + '件）' : ''}</summary>${askBoxHtml()}</details>`;
-  // 2 学生の一覧
+  // 2 いまの課題の進み
+  h += setBlk(us);
+  // 3 学生の一覧
   const hasM = M.some(m => m.mk.length), hasP = M.some(m => m.R.nStep), hasT = us.some(u => ASG[u]);
   const V = [['list', '一覧'], ['subj', '科目ごと']].concat(hasP ? [['grid', '基礎学習']] : []);
   h += `<section class="blk"><h2>学生<span>${us.length}人</span><span class="sgm no-print" id="oView">${V.map(([k, t]) => `<button data-v="${k}" class="${OV.view === k ? 'on' : ''}">${t}</button>`).join('')}</span></h2>`;
-  h += OV.view === 'subj' ? subjGrid(M) : OV.view === 'grid' && hasP ? gridHtml(M.slice().sort((a, b) => b.R.done - a.R.done).map(m => m.u), true) : listHtml(M, hasM, hasP, hasT);
+  if (OV.view === 'list') { const Y = y3(), k = mid(M.map(m => prog3(m.R).n)), d = left331(); if (Y.n) h += `<p class="y3">過去問3年分（第${Y.ys[0]}〜${Y.ys[2]}回）　真ん中の人で <b>${Math.round(k)}</b>/${Y.n}問。3/31まであと${d}日＝1日 <b>${Math.ceil((Y.n - k) / d)}</b>問</p>`; }
+  h += OV.view === 'subj' ? subjGrid(M) : OV.view === 'grid' && hasP ? gridHtml(M.slice().sort((a, b) => b.R.done - a.R.done).map(m => m.u), true) : listHtml(M, hasM, hasT);
   h += '</section>';
-  // 3 補講の候補・4 模試
-  h += weakHtml(M) + mockHtml(us);
-  // 5 くわしく
+  // 4 補講の候補・5 模試
+  h += weakHtml(M) + mockHtml();
+  // 6 くわしく
   const ds = dayList(OV.per), sum = {};
   M.forEach(({ R }) => ds.forEach(d => { const o = OV.unit === 'sec' ? R.tday[d] : R.cday[d]; if (!o) return; const s = sum[d] || (sum[d] = { ippo: 0, kq: 0 }); s.ippo += o.ippo; s.kq += o.kq; }));
   const tot = Object.values(sum).reduce((a, o) => a + o.ippo + o.kq, 0);
   h += `<details class="dmore no-print" id="dayD"${window._dopen ? ' open' : ''}><summary>日ごとの学習量</summary><div class="row">${gleg()}<span class="sgm" id="oPer">${[7, 14, 30].map(n => `<button data-n="${n}" class="${OV.per === n ? 'on' : ''}">${n}日</button>`).join('')}</span><span class="sgm" id="oUnit"><button data-u="sec" class="${OV.unit === 'sec' ? 'on' : ''}">時間</button><button data-u="n" class="${OV.unit === 'n' ? 'on' : ''}">問題数</button></span><span class="mut">合計 ${OV.unit === 'sec' ? hm(tot) : tot}</span></div>${gbars(ds, d => sum[d], OV.unit === 'sec' ? 'sec' : '')}<p class="mut">${TIME_NOTE}</p></details>`;
-  h += `<details class="dmore no-print" id="gainD"${window._gopen ? ' open' : ''}><summary>模試の前後と取り組みの分析</summary><div id="gainBox"></div></details>`;
   box.innerHTML = h;
-  askBind(); weakBind(us);
+  askBind(); weakBind(us); setBind(renderAll);
   const aD = $('#askD'); if (aD) { aD.ontoggle = () => { window._ask = aD.open; }; $$('#tab-all [data-aq]').forEach(b => b.onclick = () => { aD.open = true; aD.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }
   const seg = (id, fn) => { const s = $(id); if (s) s.onclick = e => { const b = e.target.closest('button'); if (b) { fn(b.dataset); renderAll(); } }; };
-  seg('#oG', d => { OV.g = d.g; }); seg('#oView', d => { OV.view = d.v; }); seg('#oPer', d => { OV.per = +d.n; }); seg('#oUnit', d => { OV.unit = d.u; });
+  seg('#oView', d => { OV.view = d.v; }); seg('#oPer', d => { OV.per = +d.n; }); seg('#oUnit', d => { OV.unit = d.u; });
   if ($('#oMore')) $('#oMore').onclick = () => { OV.more = !OV.more; renderAll(); };
   $('#oRl').onclick = async () => { await reloadLogs(); renderAll(); renderFacts(); };
   $('#oPr').onclick = () => window.print();
@@ -216,8 +222,6 @@ function renderAll() {
   $$('#tab-all th.srt').forEach(t => t.onclick = () => { const k = t.dataset.k; if (OV.sort === k) OV.dir = -OV.dir; else { OV.sort = k; OV.dir = k === 'name' ? 1 : -1; } renderAll(); });
   $$('#tab-all tr.click, #tab-all td.nm[data-u]').forEach(el => el.onclick = () => { location.hash = 'stu/' + el.dataset.u; });
   $('#dayD').ontoggle = () => { window._dopen = $('#dayD').open; };
-  const gd = $('#gainD'); gd.ontoggle = () => { window._gopen = gd.open; if (gd.open && !$('#gainBox').innerHTML) renderGain(); };
-  if (gd.open) renderGain();
 }
 // 弱い科目：受験生より10ポイント以上低い中で一番低い科目（10問以上）。過去問が足りなければ模試の科目（合わせて10問以上）
 function weakSubj(m) {
@@ -226,19 +230,19 @@ function weakSubj(m) {
   const b = Object.entries(m.ms).filter(([k, o]) => !k.includes('|') && o.t >= NMIN && o.c / o.t < .5 && SEC.by[k]).sort((x, y) => x[1].c / x[1].t - y[1].c / y[1].t)[0];
   return b ? SEC.by[b[0]].name : '';
 }
-function listHtml(M, hasM, hasP, hasT) {
+function listHtml(M, hasM, hasT) {
   const f = SORT[OV.sort] || SORT.last, ce = {}; M.forEach(m => { const x = m.mk[m.mk.length - 1]; if (x) ce[x.e.k] = (ce[x.e.k] || 0) + 1; });
   const E = MX.L.find(e => e.k === Object.keys(ce).sort((a, b) => ce[b] - ce[a])[0]);  // みんなが受けた一番新しい模試＝見出しに日付を書く
   const rows = M.slice().sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * OV.dir || (nm(a.u) < nm(b.u) ? -1 : 1); });
   const th = (k, t, c) => `<th class="${c === undefined ? 'n' : c} srt${OV.sort === k ? ' on' : ''}" data-k="${k}">${t}${OV.sort === k ? (OV.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`;
-  let h = `<div class="tw"><table class="lst"><thead><tr>${th('name', '学生', '')}${th('last', '最後')}${th('w7', 'この7日')}<th>14日の波</th>${th('kq', '過去問')}${th('kp', '正解')}<th class="n">受験生との差</th>${hasP ? th('pages', '基礎学習') : ''}${hasM ? th('mock', '模試' + (E ? ' ' + jmd(E.date) + (E.pt === 'AMPM' ? '' : E.pt === 'AM' ? '（午前だけ）' : '（午後だけ）') : '')) : ''}<th>弱い科目</th>${hasT ? th('task', '課題') : ''}</tr></thead><tbody>`;
+  let h = `<div class="tw"><table class="lst"><thead><tr>${th('name', '学生', '')}${th('last', '最後')}${th('w7', 'この7日')}<th>14日の波</th>${y3().n ? th('y3', '3年分', '') : ''}${th('kq', '過去問ぜんぶ')}${th('kp', '正解')}<th class="n">受験生との差</th>${hasM ? th('mock', '模試' + (E ? ' ' + jmd(E.date) + (E.pt === 'AMPM' ? '' : E.pt === 'AM' ? '（午前だけ）' : '（午後だけ）') : '')) : ''}<th>弱い科目</th>${hasT ? th('task', '課題') : ''}</tr></thead><tbody>`;
   rows.forEach(m => {
     const { R, W, P, T } = m, o = T['*'], x = m.mk[m.mk.length - 1], a = assignStat(m.u, R), dw = W.time - P.time;
     const dt = x ? mkD(m, x) : null;
     h += `<tr class="click" data-u="${m.u}"><td class="nm">${esc(nmx(m.u))}</td><td class="n">${R.last ? md(R.last) : '<span class="mut">—</span>'}</td>`
       + `<td class="n">${W.time ? hm(W.time) : '<span class="mut">—</span>'}${P.time >= 600 ? ` <small class="${dw < 0 ? 'mut' : 'up'}">${dw < 0 ? '↓' : '↑'}</small>` : ''}</td><td class="mb">${R.ev ? gbars(dayList(14), d => R.tday[d], 'sec', true) : ''}</td>`
+      + (y3().n ? (z => `<td class="nw"><span class="rgp"><i style="width:${pct(z.n, y3().n)}%"></i></span><b class="num">${z.n}</b><small class="mut">問</small></td>`)(prog3(R)) : '')
       + `<td class="n">${R.nKq || '<span class="mut">—</span>'}</td><td class="n">${o ? rate(o.f, o.n) : ''}</td><td class="n">${difH(o)}</td>`
-      + (hasP ? `<td class="n">${R.done ? pct(R.done, META.list.reduce((s, k) => s + META.S[k].total, 0)) + '%' : '<span class="mut">—</span>'}</td>` : '')
       + (hasM ? `<td class="n">${x ? (x.e === E && x.s.pt === E.pt ? `${x.s.c}<small>/${x.s.t}</small>` : `<small>${jmd(x.e.date)}の回</small> ` + mkPt(x.e, x.s)) + (dt == null ? '' : ` <small class="mut">平均${sgn(dt)}</small>`) : '<span class="mut">記録なし</span>'}</td>` : '')
       + `<td class="ws">${esc(weakSubj(m))}</td>${hasT ? `<td class="n">${a.n ? a.done + '/' + a.n : ''}</td>` : ''}</tr>`;
   });
@@ -287,8 +291,8 @@ function weakBind(us) {
   });
 }
 // 模試：学生1人＝1点。藍の線＝クラスの平均・灰の線＝全国の平均
-function mockHtml(us) {
-  const L = MX.L.map(e => ({ e, c: clsOf(e, us) })).filter(x => x.c); if (!L.length) return '';
+function mockHtml() {
+  const L = MX.L.map(e => ({ e, c: clsOf(e, clsUs(e)) })).filter(x => x.c); if (!L.length) return '';
   let pr = null;
   return `<section class="blk"><h2>模試<span>${L.length}回</span></h2><div class="tw"><table class="mkt"><thead><tr><th>日付</th><th>模試</th><th class="n">受けた</th><th class="n">クラスの平均</th><th class="n">全国の平均</th><th class="n">差</th><th class="sc"><span>0</span><span>満点</span></th></tr></thead><tbody>${L.map(({ e, c }) => {
     const nat = e.pt === 'AMPM' && e.nat ? e.nat.mean : null, d = nat == null ? null : c.avg - nat, x = v => v * 100 / c.t;
@@ -296,9 +300,9 @@ function mockHtml(us) {
   }).join('')}</tbody></table></div><p class="sgl"><span><i class="d"></i>学生1人</span><span><i class="ln"></i>クラスの平均</span><span><i class="ln g"></i>全国の平均</span><span class="mut">難しさは回ごとに違うので、点そのものでなく全国との差で伸びを見ます。</span></p></section>`;
 }
 function allCsv(M) {
-  const eL = MX.L;
-  csv([['学籍番号', '名前', '学年', '最後に来た日', '直近7日の分', '前の7日の分', 'これまでの分', '過去問', '初めの正解%', '受験生との差', '基礎学習 終わった回', '課題（済/出した）', '弱い科目'].concat(eL.map(e => e.date + ' ' + e.k))]
-    .concat(M.map(m => { const o = m.T['*'], a = assignStat(m.u, m.R); return [nm(m.u), dispName(m.u), gk(m.u), m.R.last ? ymd(m.R.last) : '', mins(m.W.time), mins(m.P.time), mins(m.R.time), m.R.nKq, o && o.n >= NMIN ? pct(o.f, o.n) : '', o && o.rn >= NMIN ? Math.round(dif(o)) : '', m.R.pagesDone, a.n ? a.done + '/' + a.n : '', weakSubj(m)].concat(eL.map(e => e.by[m.u] ? e.by[m.u].c + '/' + e.by[m.u].t : '')); })), '学生の一覧_' + ymd(Date.now()) + '.csv');
+  const eL = mocks(), Y = y3();
+  csv([['学籍番号', '名前', '最後に来た日', '直近7日の分', '前の7日の分', 'これまでの分', '3年分 解いた', '3年分 いま○', '過去問ぜんぶ', '初めの正解%', '受験生との差', '基礎学習 終わった回', '課題（済/出した）', '弱い科目'].concat(eL.map(e => e.date + ' ' + e.k))]
+    .concat(M.map(m => { const o = m.T['*'], a = assignStat(m.u, m.R); return [nm(m.u), dispName(m.u), m.R.last ? ymd(m.R.last) : '', mins(m.W.time), mins(m.P.time), mins(m.R.time), prog3(m.R).n, prog3(m.R).ok, m.R.nKq, o && o.n >= NMIN ? pct(o.f, o.n) : '', o && o.rn >= NMIN ? Math.round(dif(o)) : '', m.R.pagesDone, a.n ? a.done + '/' + a.n : '', weakSubj(m)].concat(eL.map(e => e.by[m.u] ? e.by[m.u].c + '/' + e.by[m.u].t : '')); })), '学生の一覧_' + ymd(Date.now()) + '.csv');
 }
 
 // ===== 名前・面談メモ =====
@@ -338,6 +342,8 @@ function summaryLines(m, G) {
     const S = Object.entries(T).filter(([k, z]) => k !== '*' && !k.includes('|') && z.rn >= NMIN), g = S.slice().sort((a, b) => dif(b[1]) - dif(a[1]))[0], w = weakSubj(m);
     L.push(['過去問', `${o.n}問で正解${pct(o.f, o.n)}%・受験生との差${sgn(dif(o))}` + (g && dif(g[1]) >= 5 ? `。強いのは${SEC.by[g[0]].name}` : '') + (w ? `。弱いのは${w}` : '')]);
   } else if (R.nKq) L.push(['過去問', `${R.nKq}問だけなので、まだ判断しない`]);
+  if (y3().n) { const z = prog3(R); L.push(['3年分', `${z.n}/${y3().n}問解いた・いま○ ${z.ok}問`]); }
+  const SL = setList(CFG)[0]; if (SL) { const z = setProg(SL, LOGALL[m.u]); L.push(['課題', `${SL.title} ${z.n}/${SL.ids.length}問`]); }
   const x = m.mk[m.mk.length - 1];
   if (x) { const d = mkD(m, x); L.push(['模試', `${jmd(x.e.date)} ${x.s.c}/${x.s.t}点${x.s.full ? '' : `（${x.s.pt === 'AM' ? '午前' : '午後'}だけ）`}` + (d == null ? '' : `・クラスの平均との差${sgn(d)}点`) + (x.s.T != null ? `・全国の偏差値${Math.round(x.s.T)}` : '')]); }
   return L;
@@ -345,9 +351,9 @@ function summaryLines(m, G) {
 function renderStu() {
   if (!META) return;
   const box = $('#tab-stu'), all = people(); let u = hashU(); if (u && !MEM[u] && !LOGALL[u] && all.indexOf(u) < 0) u = '';
-  const ms = u ? group(gk(u)) : all, i = ms.indexOf(u);
-  const opt = grades().concat(all.some(x => !gk(x)) ? [''] : []).map(g => `<optgroup label="${g ? esc(g) + '生' : '学年なし'}">${all.filter(x => gk(x) === g).map(x => `<option value="${x}"${x === u ? ' selected' : ''}>${esc(nmx(x))}</option>`).join('')}</optgroup>`).join('');
-  let h = `<div class="tbar">${u ? `<h1>${esc(dispName(u) || nm(u))}</h1><span class="mut">${esc([dispName(u) ? nm(u) : '', gk(u)].filter(Boolean).join('・'))}</span><button class="btn sub sm no-print" id="sNm">名前を変える</button>` : '<h1>学生ごと</h1>'}
+  const ms = all, i = ms.indexOf(u);
+  const opt = all.concat(u && all.indexOf(u) < 0 ? [u] : []).map(x => `<option value="${x}"${x === u ? ' selected' : ''}>${esc(nmx(x))}</option>`).join('');
+  let h = `<div class="tbar">${u ? `<h1>${esc(dispName(u) || nm(u))}</h1><span class="mut">${esc(dispName(u) ? nm(u) : '')}</span><button class="btn sub sm no-print" id="sNm">名前を変える</button>` : '<h1>学生ごと</h1>'}
     <span class="r no-print"><select id="sU" aria-label="学生"><option value="">学生を選ぶ</option>${opt}</select>${u ? `<button class="btn sub sm" id="sPrev"${i > 0 ? '' : ' disabled'}>← 前</button><button class="btn sub sm" id="sNext"${i >= 0 && i < ms.length - 1 ? '' : ' disabled'}>次 →</button><button class="btn sub sm" id="sPr">${ic('print')}面談の紙</button>` : ''}</span></div>`;
   if (!u) { box.innerHTML = h + '<p class="mut">上の欄か「全体」の一覧で学生を選んでください。</p>'; $('#sU').onchange = e => { location.hash = 'stu/' + e.target.value; }; return; }
   const m = pm(u), { R, W, T } = m, G = ms.map(pm), FL = flags(m), act = G.filter(x => x.R.ev);
@@ -359,9 +365,9 @@ function renderStu() {
     st.push(strip(act.map(x => x.R.nKq), R.ev ? R.nKq : null, v => Math.round(v) + '問', '解いた過去問'));
     st.push(strip(act.filter(x => x.T['*'] && x.T['*'].rn >= NMIN).map(x => dif(x.T['*'])), o && o.rn >= NMIN ? dif(o) : null, sgn, '受験生との差'));
   }
-  if (last && last.s.pt === last.e.pt) { const c = clsOf(last.e, ms); if (c) st.push(strip(c.v, last.s.c, v => Math.round(v) + '点', '新しい模試')); }
+  if (last && last.s.pt === last.e.pt) { const c = clsOf(last.e, clsUs(last.e)); if (c) st.push(strip(c.v, last.s.c, v => Math.round(v) + '点', '新しい模試')); }
   h += `<div class="two"><section class="blk now"><h2>いま</h2>${FL.length ? `<ul class="fl">${FL.slice(0, 3).map(f => `<li>${esc(f.t)}</li>`).join('')}</ul>` : ''}<dl>${summaryLines(m, G).map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>
-    <section class="blk"><h2>クラスの中で<span>${esc(gk(u) || '')}${gk(u) ? '生 ' : ''}${ms.length}人</span></h2>${st.join('') || '<p class="mut">くらべる記録がまだありません。</p>'}</section></div>`;
+    <section class="blk"><h2>クラスの中で</h2>${st.join('') || '<p class="mut">くらべる記録がまだありません。</p>'}</section></div>`;
   // 2 次にすること・面談メモ
   const NS = nextSteps(m), nt = notes(u);
   h += `<section class="blk"><h2>次にすること</h2>${NS.length ? `<ol class="nxt">${NS.map((c, j) => `<li><div><b>${esc(stepName(c))}</b><span>${esc(c.t)}</span><small>${esc(c.why)}</small></div>${MEM[u] ? `<button class="btn sub sm no-print" data-nx="${j}">課題にする</button>` : ''}</li>`).join('')}</ol>${MEM[u] ? '' : '<p class="mut">この学生は過去問対策アプリに参加していないので、課題はまだ送れません。</p>'}` : `<p class="mut">${R.ev || m.mk.length ? '決め手になる記録がまだ少ないです。まず過去問を30問ほど解いてもらうと出ます。' : '記録がまだありません。'}</p>`}</section>`;
@@ -373,7 +379,7 @@ function renderStu() {
   // 4 科目
   h += subjHtml(m);
   // 5 模試
-  h += stuMock(m, ms);
+  h += stuMock(m);
   // 6 くり返し×
   const rep = Object.entries(R.kq).filter(([, k]) => k.n >= 2 && !k.ok).sort((a, b) => b[1].n - a[1].n);
   if (rep.length) h += `<section class="blk no-print"><h2>解き直しても×の問題<span>${rep.length}問</span></h2><ul class="rep">${rep.slice(0, SV.more ? 60 : 8).map(([id, k]) => { const q = qOf(id); return `<li><button class="lnk" data-kx="${esc(id)}">${esc(qn(id))}</button><span>${esc(q ? q.t : '')}</span><small>${esc((secOf(id) || {}).sn || '')}・${k.n}回</small></li>`; }).join('')}</ul>${rep.length > 8 ? `<button class="lnk no-print" id="rMore">${SV.more ? '少なくする' : `ほか ${rep.length - 8}問`}</button>` : ''}</section>`;
@@ -432,10 +438,10 @@ function subjHtml(m) {
     return `<tr${i > 11 ? ' class="ex"' : ''}><td class="nw">${esc(s.name)}</td>${hasK ? `<td class="cv">${bar(cov * 100)}<small>${Math.round(cov * 100)}%</small></td><td class="n">${o ? o.n : ''}</td><td class="n">${o ? rate(o.f, o.n) : '<span class="mut">まだ</span>'}</td><td class="n">${difH(o)}</td>` : ''}${hasM ? `<td class="n">${z ? (z.t < NMIN ? `<span class="mut">${z.c}/${z.t}問</span>` : `${pct(z.c, z.t)}% <small class="mut">${z.c}/${z.t}</small>`) : ''}</td>` : ''}${hasK ? `<td class="nw ${j[1]}">${j[0]}</td>` : ''}</tr>`;
   }).join('')}</tbody></table></div>${S.length > 12 ? `<button class="lnk no-print" id="sbMore">${SV.sub ? '12科目までにする' : `ほか ${S.length - 12}科目も見る`}</button>` : ''}${fw}${no.length && hasK ? `<p class="few"><b>まだ手をつけていない科目</b>${no.map(s => `<span>${esc(s.name)}</span>`).join('')}</p>` : ''}</section>`;
 }
-function stuMock(m, us) {
+function stuMock(m) {
   if (!m.mk.length) return MX.ready ? '' : '<p class="mut">模試を読み込んでいます…</p>';
   let h = `<section class="blk"><h2>模試</h2><div class="tw"><table class="mkt"><thead><tr><th>日付</th><th>模試</th><th class="n">点</th><th class="n">クラスの平均との差</th><th class="n">全国の偏差値</th><th class="sc"><span>0</span><span>満点</span></th></tr></thead><tbody>${m.mk.slice().reverse().map(x => {
-    const d = mkD(m, x), c = clsOf(x.e, us), t = x.s.t;
+    const d = mkD(m, x), c = clsOf(x.e, clsUs(x.e)), t = x.s.t;
     return `<tr><td class="nw">${jmd(x.e.date)}</td><td>${esc(x.e.k)}</td><td class="n"><b>${x.s.c}</b><small>/${t}${x.s.full ? '' : `・${x.s.pt === 'AM' ? '午前' : '午後'}だけ`}</small></td><td class="n">${d == null ? '' : `<span class="${d <= -10 ? 'dn' : d >= 10 ? 'up' : 'eq'}">${sgn(d)}</span>`}</td><td class="n">${x.s.T == null ? '<span class="mut">—</span>' : Math.round(x.s.T)}</td><td class="sc"><div class="dots">${c && c.t === t ? c.v.map(v => `<i style="left:${v * 100 / t}%"></i>`).join('') + `<u style="left:${c.avg * 100 / t}%"></u>` : ''}<b style="left:${x.s.c * 100 / t}%"></b></div></td></tr>`;
   }).join('')}</tbody></table></div>`;
   const L = Object.entries(m.ms).filter(([k, z]) => k.split('|').length === 3 && z.t - z.c >= 2 && SEC.by[k.split('|')[0]]).sort((a, b) => (b[1].t - b[1].c) - (a[1].t - a[1].c) || a[1].c / a[1].t - b[1].c / b[1].t).slice(0, 8);
@@ -458,7 +464,7 @@ function secSelect(k) {
   return `<select id="tmK" class="tin">${SEC.S.map(s => `<optgroup label="${esc(s.name)}">${(secIds().s[s.id] || []).length ? `<option value="${s.id}"${s.id === k ? ' selected' : ''}>${esc(s.name)} ぜんぶから（${secIds().s[s.id].length}問）</option>` : ''}${s.ch.map(c => c.sec.map(([n, t]) => { const x = s.id + '|' + c.n + '|' + n, z = (secIds().k[x] || []).length; return z ? `<option value="${x}"${x === k ? ' selected' : ''}>${esc(t)}（${z}問）</option>` : ''; }).join('')).join('')}</optgroup>`).join('')}</select>`;
 }
 function taskModal(us, c) {
-  if (!us.length) return alert('この学年で過去問対策アプリに参加している学生がいません。');
+  if (!us.length) return alert('参加している学生がいません。');
   const who = us.length === 1 ? nmx(us[0]) : us.length + '人';
   const d = modal(`<h2>課題を出す<small class="mut">　${esc(who)}</small></h2><div class="tmf"><label>範囲</label><div>${secSelect(c && c.k)}</div>
     <label>問題の数</label><div><span class="sgm" id="tmQ">${[5, 10, 20, 30].map(n => `<button data-n="${n}"${n === 10 ? ' class="on"' : ''}>${n}問</button>`).join('')}</span></div>
@@ -501,8 +507,9 @@ function setBlk(ms) {
   return `<section class="blk"><h2>作業報告${SL.length > 1 ? `<span class="sgm" id="tSet">${SL.map(s => `<button data-s="${esc(s.id)}" class="${s.id === S.id ? 'on' : ''}">${esc(s.title)}</button>`).join('')}</span>` : `<small>${esc(S.title)}</small>`}</h2>
     ${D.length ? `<table class="rgt"><tr><th>学生</th><th>解いた</th><th class="n">最初に○</th><th class="n">余裕</th><th class="n">書いた</th><th class="n">終わった${S.y ? '束' : '日'}</th></tr>${D.map(({ u, p }) => `<tr><td><a href="#stu/${u}">${esc(nmx(u))}</a></td><td><span class="rgp"><i style="width:${pct(p.n, N)}%"></i></span><b class="num">${p.n}</b>/${N}</td><td class="n">${p.ok}</td><td class="n">${p.e}</td><td class="n">${p.w}</td><td class="n">${p.days}/${nd}</td></tr>`).join('')}</table>` : ''}
     <p class="mut">まだ登録なし ${A.length - D.length}人</p>
-    ${bad.length ? `<details class="dmore"><summary>×の多い問題</summary><table class="rgx"><tr><th class="n">番号</th><th>過去問</th><th>範囲</th><th class="n">×の人</th></tr>${bad.map(z => `<tr><td class="n">${z.no}</td><td>第${z.id.replace('-', '回 問')}</td><td>${esc(z.d)}</td><td class="n">${z.x} / ${z.n}人</td></tr>`).join('')}</table></details>` : ''}</section>`;
+    ${bad.length ? `<details class="dmore" id="rgBad"${window._rgb ? ' open' : ''}><summary>×の多い問題</summary><table class="rgx"><tr><th class="n">番号</th><th>過去問</th><th>範囲</th><th class="n">×の人</th></tr>${bad.map(z => `<tr><td class="n">${z.no}</td><td>第${z.id.replace('-', '回 問')}</td><td>${esc(z.d)}</td><td class="n">${z.x} / ${z.n}人</td></tr>`).join('')}</table></details>` : ''}</section>`;
 }
+const setBind = f => { if ($('#tSet')) $('#tSet').onclick = e => { const b = e.target.closest('button'); if (b) { window._ts = b.dataset.s; f(); } }; const d = $('#rgBad'); if (d) d.ontoggle = () => { window._rgb = d.open; }; };
 function renderTask() {
   if (!META) return;
   const ms = memUids(), F = window._tf || 'open', A = [];
@@ -510,15 +517,13 @@ function renderTask() {
   const late = x => !x.p.done && !x.p.wait && x.a.due && x.a.due < ymd(Date.now()), S = { open: ['進行中', x => !x.p.done], late: ['期限が過ぎた', late], done: ['終わった', x => x.p.done] };
   const L = A.filter(S[F][1]).sort((x, y) => String(x.a.from || x.a.due || '9') < String(y.a.from || y.a.due || '9') ? -1 : 1), dr = Object.keys(DRAFT).filter(u => MEM[u]).length;
   $('#tab-task').innerHTML = `<div class="tbar"><h1>課題</h1><span class="r"><button class="btn sub sm" id="tRl">最新にする</button></span></div>
-    <section class="blk"><h2>課題を出す</h2><div class="row"><select id="nU" class="tin sh"><option value="_all">参加者全員</option>${grades().filter(g => ms.some(u => gk(u) === g)).map(g => `<option value="g:${esc(g)}">${esc(g)}生 全員</option>`).join('')}${ms.map(u => `<option value="${u}">${esc(nmx(u))}</option>`).join('')}</select><button class="btn" id="nGo">範囲を選ぶ</button></div><p class="mut">1人を選ぶと、その学生の弱い節が最初に入ります。</p></section>
+    <section class="blk"><h2>課題を出す</h2><div class="row"><select id="nU" class="tin sh"><option value="_all">参加者全員</option>${ms.map(u => `<option value="${u}">${esc(nmx(u))}</option>`).join('')}</select><button class="btn" id="nGo">範囲を選ぶ</button></div><p class="mut">1人を選ぶと、その学生の弱い節が最初に入ります。</p></section>
     <section class="blk"><h2>出した課題<span class="sgm" id="tF">${Object.entries(S).map(([k, [t, f]]) => `<button data-f="${k}" class="${k === F ? 'on' : ''}">${t}<small>${A.filter(f).length}</small></button>`).join('')}</span></h2>${L.length ? asgTable(L) : '<p class="mut">ありません。</p>'}</section>
-    ${setBlk(ms)}
     <details class="dmore" id="tOld"${window._to ? ' open' : ''}><summary>基礎学習の回で出す・AIの下書き${dr ? '（' + dr + '件）' : ''}</summary><div class="row"><label>学生 <select id="tU"><option value="">選ぶ</option><option value="_all">参加者全員に同じ課題</option>${ms.map(u => `<option value="${u}"${u === window._tu ? ' selected' : ''}>${esc(nmx(u))}</option>`).join('')}</select></label></div><div id="tBody"></div></details>`;
   asgBind($('#tab-task'));
   $('#tRl').onclick = async () => { await reloadLogs(); renderTask(); };
   $('#tF').onclick = e => { const b = e.target.closest('button'); if (b) { window._tf = b.dataset.f; renderTask(); } };
-  $('#nGo').onclick = () => { const v = $('#nU').value, us = v === '_all' ? ms : v.startsWith('g:') ? ms.filter(u => gk(u) === v.slice(2)) : [v]; taskModal(us, us.length === 1 ? nextSteps(pm(us[0]))[0] : weakRows(us.map(pm))[0]); };
-  if ($('#tSet')) $('#tSet').onclick = e => { const b = e.target.closest('button'); if (b) { window._ts = b.dataset.s; renderTask(); } };
+  $('#nGo').onclick = () => { const v = $('#nU').value, us = v === '_all' ? ms : [v]; taskModal(us, us.length === 1 ? nextSteps(pm(us[0]))[0] : weakRows(us.map(pm))[0]); };
   $('#tOld').ontoggle = () => { window._to = $('#tOld').open; };
   $('#tU').onchange = () => { window._tu = $('#tU').value; drawTask(); };
   if (window._to && window._tu) { $('#tU').value = window._tu; drawTask(); }
