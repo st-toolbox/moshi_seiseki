@@ -494,6 +494,9 @@ thead th{border-bottom:1px solid var(--g5);}
 /* この模試の分布（点1つが1人）：教員は点の代わりに苗字の札 */
 .v2-svg .chip rect{fill:var(--accent);}
 .v2-svg .chip.ok rect{fill:var(--ok,#2f7d4f);}
+/* 学年の色：3年＝緑（今まで通り）・2年＝青・学年が未入力＝灰 */
+.v2-svg .chip.g2 rect,.v2-svg .sd.g2{fill:#2F67B1;} .v2-svg .chip.g0 rect,.v2-svg .sd.g0{fill:#6B716C;}
+.gk-key{display:inline-block;width:18px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px;background:var(--accent);-webkit-print-color-adjust:exact;print-color-adjust:exact;} .gk-key.g2{background:#2F67B1;} .gk-key.g0{background:#6B716C;}
 .v2-svg .chip.mine rect,.v2-svg .chip:hover rect{fill:var(--ink,#171A18);}
 .v2-svg text.snm{font-size:11.5px;fill:#fff;font-weight:500;letter-spacing:.04em;font-family:'IBM Plex Sans JP',sans-serif;}
 .v2-svg .tail{stroke-width:1.6;fill:none;opacity:.32;stroke-linecap:round;}
@@ -3608,6 +3611,12 @@ function histSvg(totals, H = 150, people = null) {   // people＝[{t, nm}]（教
 // people＝[{t, nm, uid}]（教員だけ）→ 点の代わりに苗字の札を置く。重なる札は空いている段へ積む（整列させない）
 // me＝{t, uid}（学生カルテ）：教員＝その学生の札を黒に／学生＝名前は出さず点だけ・自分の所に「あなた」の札
 // opt.W＝図の横幅（viewBox）。小さいほど同じ表示幅で点・文字が大きく出る（カルテは720）
+const gkCls = g => g === '2年' ? ' g2' : g === '3年' ? '' : ' g0';
+// 分布の凡例：2つ以上の学年が混ざっている時だけ出す
+function gkLegend(people) {
+  const has = [['3年', '3年'], ['2年', '2年'], ['', '学年 未入力']].filter(([v]) => people.some(p => (p.gk || '') === v));
+  return has.length > 1 ? has.map(([v, l]) => `<span class="gk-key${gkCls(v)}"></span>${l}`).join('　') + '　' : '';
+}
 function examStripSvg(totals, avg, people, me, opt = {}) {
   const W = opt.W || 960, L = 16, R = 16;
   const named = !!(people && people.length);
@@ -3646,8 +3655,8 @@ function examStripSvg(totals, avg, people, me, opt = {}) {
           tails.push(`<line class="${cls}" x1="${px}" x2="${ex_}" y1="${my}" y2="${my}"/><circle class="${cls}" cx="${px}" cy="${my}" r="2.6"><title>${esc(c.nm)} 前回 ${c.pt}点</title></circle>`);
         }
       }
-      g += `<circle class="sd" cx="${x(c.t)}" cy="${base}" r="2.2"/>` +
-           `<g class="chip${c.t >= PASS_LINE ? ' ok' : ''}${me && c.uid && c.uid === me.uid ? ' mine' : ''}"><title>${esc(c.nm)} ${c.t}点</title><rect x="${c.cx - c.w / 2}" y="${y}" width="${c.w}" height="${RH - 4}" rx="2.5"/>` +
+      g += `<circle class="sd${gkCls(c.gk)}" cx="${x(c.t)}" cy="${base}" r="2.2"/>` +
+           `<g class="chip${c.t >= PASS_LINE ? ' ok' : ''}${gkCls(c.gk)}${me && c.uid && c.uid === me.uid ? ' mine' : ''}"><title>${esc(c.nm)}${c.gk ? '（' + esc(c.gk) + '）' : ''} ${c.t}点</title><rect x="${c.cx - c.w / 2}" y="${y}" width="${c.w}" height="${RH - 4}" rx="2.5"/>` +
            `<text class="snm" x="${c.cx}" y="${y + (RH - 4) / 2 + 4.3}" text-anchor="middle">${esc(c.nm)}</text></g>`;
     });
   } else {
@@ -3797,7 +3806,7 @@ function renderExamView() {
     fig('120点以上', `${reach}<small>/ ${st.n}</small>`, '合格ラインの目安') +
     (nat && nat.mean != null ? fig('全国平均', nat.mean, [nat.n ? `全国 ${nat.n}人` : '', st.avg != null ? `クラスは ${signed(Math.round((st.avg - nat.mean) * 10) / 10)}` : ''].filter(Boolean).join('　')) : '') + `</div>`;
   // 数字は左に縦並び、分布はその横（上下に積むと縦が長すぎる）
-  h += t.length ? `<section class="v2-block"><div class="v2-h"><h2>合計点の分布</h2><span class="v2-note">${isTeacher ? '札1枚が1人　薄い線＝前回の点から（緑↑・赤↓）' : '点1つが1人'}　▲＝クラス平均　赤線＝120点</span></div><div class="trend-scroll">${examStripSvg(t, st.avg, isTeacher ? histPeople(ex) : null)}</div></section></div>` : '</div>';
+  h += t.length ? `<section class="v2-block"><div class="v2-h"><h2>合計点の分布</h2><span class="v2-note">${isTeacher ? gkLegend(histPeople(ex)) + '札1枚が1人　薄い線＝前回の点から（緑↑・赤↓）' : '点1つが1人'}　▲＝クラス平均　赤線＝120点</span></div><div class="trend-scroll">${examStripSvg(t, st.avg, isTeacher ? histPeople(ex) : null)}</div></section></div>` : '</div>';
   h += examStudentsHtml(ex);
 
   h += exLowHtml(ex, st);
@@ -3835,7 +3844,7 @@ function prevTotal(ex, uid) {
 }
 function histPeople(ex) {
   return getActiveStudents().map(s => ({ s, t: examTotal(ex, s.uid) })).filter(r => r.t && r.t.full)
-    .map(r => ({ uid: r.s.uid, t: r.t.total, pt: prevTotal(ex, r.s.uid), nm: String(r.s.name || stuNo(r.s)).trim().split(/[\s　]+/)[0] }));
+    .map(r => ({ uid: r.s.uid, t: r.t.total, pt: prevTotal(ex, r.s.uid), gk: r.s.gakunen || '', nm: String(r.s.name || stuNo(r.s)).trim().split(/[\s　]+/)[0] }));
 }
 function examStudentsHtml(ex) {
   const yl = yearExams().some(e => e.name === ex) ? yearExams() : examList;   // 前回・推移は今年度の模試の中で
