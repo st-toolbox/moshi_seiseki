@@ -750,42 +750,37 @@ function drawQuiz() {
 }
 
 // ===== みんなの中の自分（12/01）=====
-// 12/01 運営者「学生が開くたびに更新」：各自が自分の合計だけを ippo/sum/<uid> に書き（開いたとき・時間を送ったとき・1分に1回まで）、
-// 順位は ippo/sum を全部読んで学生の画面で出す。自分の値はその場の記録から出し、ほかの人は sum のまま。sum の無い人（まだ開いていない）は数に入らない。
-// 他の人の名前・値の持ち主は分からない。10人以上＝順位と上位％・5〜9人＝上位何割だけ・4人以下＝出さない・自分が0＝出さない。
-let SUMS = null, SUM_AT = 0, SUM_READ = 0, RKP = 'd7';
+// 自分の合計だけを ippo/sum/<uid> に書く（開いたとき・時間を送ったとき・1分に1回まで）。書けるのは本人・読めるのは先生だけ（12/25）
+// みんなの分は ippo/rank（区切りごとの人数だけ）を読む。ほかの人の値はこの画面にもサーバーの返事にも出てこない
+let RANKS = null, SUM_AT = 0, RANK_READ = 0, RKP = 'd7';
 function putSum(read) {
   if (TEACHER || !UID || !META) return;
   const n = Date.now();
   if (n - SUM_AT >= 60e3) { SUM_AT = n; try { db.ref('ippo/sum/' + UID).set(sumVals(LOGS, META, n)).catch(e => console.warn('合計を書けませんでした', e.message)); } catch (e) { console.warn(e); } }
-  if (read) readSums();
+  if (read) readRank();
 }
-function readSums() {
-  const n = Date.now(); if (n - SUM_READ < 30e3) return; SUM_READ = n;
-  get('ippo/sum').then(r => { SUMS = r || {}; if (curTab() === 'rec') renderRec(); }).catch(() => { SUMS = SUMS || {}; });
+function readRank() {
+  const n = Date.now(); if (n - RANK_READ < 30e3) return; RANK_READ = n;
+  get('ippo/rank').then(r => { RANKS = r || {}; if (curTab() === 'rec') renderRec(); }).catch(() => { RANKS = RANKS || {}; });
 }
 function rankHtml() {
   if (TEACHER) return '';
-  readSums();  // 記録の画面を開くたびに読み直す（30秒に1回まで）
+  readRank();  // 記録の画面を開くたびに読み直す（30秒に1回まで）
   const head = '<h2>みんなの中の自分</h2>';
-  if (!SUMS) return head + '<p class="mut">読み込み中…</p>';
+  if (!RANKS) return head + '<p class="mut">読み込み中…</p>';
+  const B = RANKS.v === 2 && RANKS.n >= RANK_MIN && RANKS[RKP];
+  if (!B) return head + '<p class="mut">いまは出せません（人数が少ないか、集計の前です）。</p>';
   const now = Date.now(), M = sumPick(sumVals(LOGS, META, now), RKP, now);
-  const others = Object.entries(SUMS).filter(([u, v]) => u !== UID && v && v.all).map(([, v]) => sumPick(v, RKP, now));
-  const n = others.length + 1;
   const one = (k, unit) => {
-    const arr = others.map(o => o[k]), v = M[k];
-    const o = rankOf(v, arr), lab = RANK_KEYS[k], vt = unit === '分' ? hm(v * 60) : v + unit;
-    let t;
-    if (!v) t = '<span class="mut">まだ記録がありません</span>';
-    else if (o.n < 5) t = '<span class="mut">人数が少ないので、順位は出しません</span>';
-    else if (o.n < 10) t = o.top <= 50 ? `<b>上位 ${Math.ceil(o.top / 10)} 割</b>` : '<b>真ん中より後ろ</b>';
-    else t = `<b>${o.n}人中 ${o.r}位</b>（上位 ${o.top}%）`;
-    return `<div class="rkrow"><div><span class="lab">${lab}</span><span class="num">あなた ${vt}</span><br>${t}</div>${v && o.n >= 5 ? distSvg(arr.concat([v]), v, unit) : ''}</div>`;
+    const v = M[k], vt = unit === '分' ? hm(v * 60) : v + unit, o = v && B[k] ? rankOf(v, B[k], RANKS.n) : null;
+    const t = !v ? '<span class="mut">まだ記録がありません</span>' : !o ? '' : o.wari <= 5 ? `<b>上位 ${o.wari} 割</b>` : '<b>真ん中より後ろ</b>';
+    return `<div class="rkrow"><div><span class="lab">${RANK_KEYS[k]}</span><span class="num">あなた ${vt}</span><br>${t}</div>${o ? distSvg(B[k], o.i, unit) : ''}</div>`;
   };
+  const T = new Date(RANKS.at);
   return head + `<div class="row"><span class="seg" id="rkPer"><button data-p="d7" class="${RKP === 'd7' ? 'on' : ''}">この7日</button><button data-p="all" class="${RKP === 'all' ? 'on' : ''}">これまで全部</button></span>
-    <span class="mut">${n}人の中で（このアプリを開いたことのある人）。ほかの人の名前は出ません。</span></div>
+    <span class="mut">${RANKS.n}人の中で（${md(T)} ${T.getHours()}:${pad(T.getMinutes())} の集計）。ほかの人の名前や数字は出ません。</span></div>
     <div class="grid2 rkbox"><div class="card"><h3>基礎学習</h3>${one('it', '分')}${one('is', '歩')}</div><div class="card"><h3>過去問</h3>${one('kt', '分')}${one('kn', '問')}</div></div>
-    <p class="mut">柱＝その範囲に入る人数。ほかの人の数字は、その人が最後にアプリを開いた時点のものです。「この7日」＝今日を入れた7日。順位は人と比べるためでなく、自分のペースの目安です。時間は答えた記録の間隔からの目安を含みます。</p>`;
+    <p class="mut">柱＝その範囲に入る人数（右端はそれ以上も入ります）。「この7日」＝今日を入れた7日。人と比べるためでなく、自分のペースの目安です。時間は答えた記録の間隔からの目安を含みます。</p>`;
 }
 
 // ===== 記録・分析 =====

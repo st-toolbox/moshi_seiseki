@@ -82,17 +82,14 @@ function route() {
 }
 
 // ===== 順位のもと（12/01）=====
-// 先生の画面で記録を読み込んだら、参加者全員の値を「名前なし・大きい順に並べ替えた配列」で ippo/rank に置く。学生は自分の値を同じ時点・同じ式で出して比べる。
-// at は読み込みを始めた時刻の5分前（書き込みが届くまでの遅れの分をよける）
+// 先生の画面を開いたとき、参加者の合計（ippo/sum・先生だけが読める）を「区切りごとの人数」にまとめて ippo/rank に置く。1人ずつの値は置かない（12/25）
+// 先生が開かない日も、PCの定期（_道具/scripts/ippo_rank.py）が1時間ごとに同じ物を書く
 let LOAD_AT = 0, RANK_DONE = 0;
-function writeRank() {
-  if (!META || !LOAD_AT || RANK_DONE === LOAD_AT) return;
-  const ms = memUids(); if (!ms.length) return;
+async function writeRank() {
+  if (!LOAD_AT || RANK_DONE === LOAD_AT || !memUids().length) return;
   RANK_DONE = LOAD_AT;
-  const at = LOAD_AT - 5 * 60e3, o = { at, n: ms.length, d7: {}, all: {} };
-  const V = ms.map(u => rankVals(LOGALL[u], META, at));
-  ['d7', 'all'].forEach(p => Object.keys(RANK_KEYS).forEach(k => { o[p][k] = V.map(v => v[p][k]).sort((a, b) => b - a); }));
-  db.ref('ippo/rank').set(o).catch(e => console.warn('順位のもとを書けませんでした', e.message));
+  try { const S = (await get('ippo/sum')) || {}; await db.ref('ippo/rank').set(rankMake(memUids().map(u => S[u]), Date.now())); }
+  catch (e) { console.warn('順位のもとを書けませんでした', e.message); }
 }
 
 // 上の帯と左の目次の数

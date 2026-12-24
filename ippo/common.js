@@ -138,13 +138,7 @@ function timeEst(arr, R) {
   close();
   return R;
 }
-// 順位に使う値（先生が集計して ippo/rank に名前なしで置く・学生は自分の分を同じ式で出す）
-// d7＝at の前7日・all＝全部。it/kt＝基礎学習/過去問の時間（分）・is/kn＝基礎学習で答えた歩/過去問で解いた問題（初めの1回）
-function rankVals(logs, META, at) {
-  const f = R => ({ it: Math.round(R.tIppo / 60), is: R.nStep, kt: Math.round(R.tKq / 60), kn: R.nKq });
-  return { d7: f(summarize(logs, META, at - 7 * 864e5, at)), all: f(summarize(logs, META, 0, at)) };
-}
-// 12/01 学生が開くたびに順位を新しくする＝学生が自分の合計を ippo/sum/<uid> に書く（名前・メールは入れない）
+// 学生が自分の合計を ippo/sum/<uid> に書く（名前・メールは入れない）。読めるのは先生だけ（12/25 権限）
 // all＝これまで全部・d＝日ごと（今日を入れて8日分・値のある日だけ）。時間は秒・数は個。7日は読む側が今日から数え直す
 function sumVals(logs, META, now) {
   now = now || Date.now();
@@ -153,7 +147,7 @@ function sumVals(logs, META, now) {
   dayList(8, now).forEach(k => { const t0 = new Date(k + 'T00:00:00').getTime(), v = f(summarize(logs, META, t0, t0 + 864e5)); if (v.it || v.is || v.kt || v.kn) d[k] = v; });
   return { at: now, all: f(summarize(logs, META, 0, now + 1)), d };
 }
-// sum 1人分から、期間（d7＝今日を入れて7日・all）の値を出す。時間は分に丸める（rankOf・distSvg に渡す形）
+// sum 1人分から、期間（d7＝今日を入れて7日・all）の値を出す。時間は分に丸める
 function sumPick(s, per, now) {
   const o = { it: 0, is: 0, kt: 0, kn: 0 };
   if (!s) return o;
@@ -163,24 +157,33 @@ function sumPick(s, per, now) {
   return o;
 }
 const RANK_KEYS = { it: '基礎学習の時間', is: '基礎学習で答えた歩', kt: '過去問の時間', kn: '過去問で解いた問題' };
-// 自分の値 v が、ほかの人の値（自分を1つ外した配列 others）の中で何位か
-function rankOf(v, others) {
-  const n = others.length + 1, above = others.filter(x => x > v).length;
-  return { n, r: above + 1, top: Math.max(1, Math.ceil((above + 1) * 100 / n)) };
+// 12/25 運営者「学生は絶対に他人の個人データは見れないように」＝学生に渡すのは「区切りごとの人数」だけ。1人ずつの値は置かない
+// ippo/rank＝{v:2, at, n, d7:{it:{w,c}…}, all:{…}}。w＝区切りの幅（きりのよい数）・c＝8区切りの人数（最後はそれ以上も入る）。10人未満は n だけ
+// 同じ式が D:/st-school/_道具/scripts/ippo_rank.py にもある（PCの定期）＝直すときは両方
+const RANK_MIN = 10, RANK_K = 8, RANK_W = { t: [5, 10, 15, 30, 60, 120, 180, 300, 600, 1200, 3000, 6000], n: [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] };
+const rankBin = (x, w) => Math.min(RANK_K - 1, Math.floor(x / w));
+function rankBins(vals, k) {
+  const mx = Math.max(0, ...vals), W = RANK_W[k[1] === 't' ? 't' : 'n'], w = W.find(x => x * RANK_K > mx) || W[W.length - 1], c = Array(RANK_K).fill(0);
+  vals.forEach(x => c[rankBin(x, w)]++);
+  return { w, c };
 }
-// 分布の図（区切った柱・自分の所に印）。vals＝全員の値・v＝自分
-function distSvg(vals, v, unit) {
-  const mx = Math.max(1, ...vals, v), K = 8, w = 320, h = 70, bw = w / K;
-  const cnt = Array(K).fill(0), bin = x => Math.min(K - 1, Math.floor(x * K / (mx + 1e-9)));
-  vals.forEach(x => cnt[bin(x)]++);
-  const cm = Math.max(1, ...cnt), mb = bin(v);
+function rankMake(sums, now) {
+  const S = sums.filter(s => s && s.all), o = { v: 2, at: now, n: S.length };
+  if (S.length >= RANK_MIN) ['d7', 'all'].forEach(p => { const V = S.map(s => sumPick(s, p, now)); o[p] = {}; Object.keys(RANK_KEYS).forEach(k => { o[p][k] = rankBins(V.map(v => v[k]), k); }); });
+  return o;
+}
+// 自分の値 v が入る区切りから「上位何割」（同じ区切りの人は全部自分より上と数える＝良く言いすぎない）
+function rankOf(v, b, n) {
+  const i = rankBin(v, b.w), up = b.c.slice(i + 1).reduce((a, x) => a + x, 0) + Math.max(1, b.c[i] || 0);
+  return { i, wari: Math.min(10, Math.ceil(up * 10 / n)) };
+}
+// 分布の図（区切りごとの人数の柱・自分の所に印）
+function distSvg(b, i, unit) {
+  const w = 320, h = 70, bw = w / RANK_K, cm = Math.max(1, ...b.c), mx = b.w * RANK_K;
   let s = `<svg class="rkdist" viewBox="0 0 ${w} ${h + 30}" role="img" aria-label="みんなの分布と自分の位置">`;
-  cnt.forEach((c, i) => { const bh = c ? Math.max(3, c * h / cm) : 0; s += `<rect x="${i * bw + 2}" y="${h - bh}" width="${bw - 4}" height="${bh}" class="${i === mb ? 'me' : ''}"/>`; });
-  const mxL = unit === '分' ? (mx >= 60 ? Math.round(mx / 60 * 10) / 10 + '時間' : mx + '分') : mx + unit;
-  s += `<line x1="0" y1="${h}" x2="${w}" y2="${h}" class="ax"/><text x="0" y="${h + 14}">0</text><text x="${w}" y="${h + 14}" text-anchor="end">${mxL}</text>`;
-  const mx2 = mb * bw + bw / 2;
-  s += `<text x="${mx2}" y="${h + 27}" text-anchor="middle" class="me">▲ あなた</text></svg>`;
-  return s;
+  b.c.forEach((c, j) => { const bh = c ? Math.max(3, c * h / cm) : 0; s += `<rect x="${j * bw + 2}" y="${h - bh}" width="${bw - 4}" height="${bh}" class="${j === i ? 'me' : ''}"/>`; });
+  s += `<line x1="0" y1="${h}" x2="${w}" y2="${h}" class="ax"/><text x="0" y="${h + 14}">0</text><text x="${w}" y="${h + 14}" text-anchor="end">${unit === '分' ? hm(mx * 60) : mx + unit}</text>`;
+  return s + `<text x="${Math.min(w - 26, Math.max(26, i * bw + bw / 2))}" y="${h + 27}" text-anchor="middle" class="me">▲ あなた</text></svg>`;
 }
 // 日ごとの積み上げ棒（基礎学習＝濃い色・過去問＝明るい色）。vals(d)→{ippo,kq}・unit＝'sec'（時間）か ''（数）
 function dayList(N, end) { const t = new Date(day(end || Date.now()) + 'T00:00:00').getTime(); return Array.from({ length: N }, (_, i) => day(t - (N - 1 - i) * 864e5)); }
