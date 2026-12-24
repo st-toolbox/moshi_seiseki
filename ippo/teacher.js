@@ -15,7 +15,7 @@ auth.onAuthStateChanged(async user => {
   $('#tab-all').innerHTML = '<p class="mut">読み込み中…</p>';
   try { await loadAll(); } catch (e) { $('#tab-all').innerHTML = '<p>読み込めませんでした：' + esc(e.message) + '</p>'; return; }
   // 参加者・申し込み・同意は開いた後に届く＝届いたら今のページを描き直す（11/27 運営者「登録している学生いるのに地図が空」）
-  db.ref('ippo/members').on('value', s => { MEM = s.val() || {}; writeRank(); renderFacts(); redraw(); });
+  db.ref('ippo/members').on('value', s => { const f0 = !Object.keys(MEM).length; MEM = s.val() || {}; writeRank(); renderFacts(); redraw(); if (f0 && cur() === 'task') renderTask(); });
   db.ref('ippo/apply').on('value', s => { APP = s.val() || {}; renderFacts(); if (cur() === 'mem') renderMem(); });
   db.ref('ippo/consent').on('value', s => { CONS = s.val() || {}; redraw(); });
   db.ref('ippo/ask').on('value', s => { ASKALL = s.val() || {}; renderFacts(); if (cur() !== 'task' && cur() !== 'cfg') redraw(); });
@@ -517,8 +517,8 @@ function renderCfg() {
     <div class="row"><button class="btn" id="cGo">保存</button></div></div>
     <p class="mut">中身（基礎学習の回・過去問）は ippo2_upload.py で入れる。小テストは ippo/quiz に入れると学生の「小テスト」に出る。</p>`;
   $('#cGo').onclick = async () => {
-    CFG = { target: { name: $('#cN').value.trim(), date: $('#cD').value }, notice: $('#cM').value.trim(), kxOpen: $('#cX').checked, at: TS, by: ME.email };
-    await db.ref('ippo/config').set(CFG);
+    const NC = { target: { name: $('#cN').value.trim(), date: $('#cD').value }, notice: $('#cM').value.trim(), kxOpen: $('#cX').checked, at: TS, by: ME.email };
+    await db.ref('ippo/config').update(NC); CFG = Object.assign({}, CFG, NC);  // 作業報告の課題（sets）を消さない
     alert('保存しました');
   };
 }

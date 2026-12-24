@@ -493,6 +493,16 @@ function asgTable(L, one) {
 function asgBind(box) {
   box.querySelectorAll('[data-ad]').forEach(b => b.onclick = async () => { if (!confirm('この課題を消しますか？')) return; const [u, k] = b.dataset.ad.split('/'); await db.ref('ippo/assign/' + u + '/' + k).remove(); delete ASG[u][k]; cur() === 'task' ? renderTask() : renderStu(); });
 }
+// 作業報告の進み（1人1行）。登録のない人は人数だけ
+function setBlk(ms) {
+  const SL = setList(CFG); if (!SL.length) return '';
+  const S = SL.find(s => s.id === window._ts) || SL[0], A = ms.map(u => ({ u, p: setProg(S, LOGALL[u]) })), D = A.filter(x => x.p.n).sort((a, b) => b.p.n - a.p.n), N = S.ids.length, nd = S.days.length;
+  const bad = S.ids.map((id, i) => ({ id, no: S.y ? id.split('-')[1] : i + 1, d: S.days.find(d => d.ids.includes(id)).t, x: D.filter(z => z.p.q[id] && !z.p.q[id].first).length, n: D.filter(z => z.p.q[id]).length })).filter(z => z.x).sort((a, b) => b.x - a.x).slice(0, 10);
+  return `<section class="blk"><h2>作業報告${SL.length > 1 ? `<span class="sgm" id="tSet">${SL.map(s => `<button data-s="${esc(s.id)}" class="${s.id === S.id ? 'on' : ''}">${esc(s.title)}</button>`).join('')}</span>` : `<small>${esc(S.title)}</small>`}</h2>
+    ${D.length ? `<table class="rgt"><tr><th>学生</th><th>解いた</th><th class="n">最初に○</th><th class="n">余裕</th><th class="n">書いた</th><th class="n">終わった${S.y ? '束' : '日'}</th></tr>${D.map(({ u, p }) => `<tr><td><a href="#stu/${u}">${esc(nmx(u))}</a></td><td><span class="rgp"><i style="width:${pct(p.n, N)}%"></i></span><b class="num">${p.n}</b>/${N}</td><td class="n">${p.ok}</td><td class="n">${p.e}</td><td class="n">${p.w}</td><td class="n">${p.days}/${nd}</td></tr>`).join('')}</table>` : ''}
+    <p class="mut">まだ登録なし ${A.length - D.length}人</p>
+    ${bad.length ? `<details class="dmore"><summary>×の多い問題</summary><table class="rgx"><tr><th class="n">番号</th><th>過去問</th><th>範囲</th><th class="n">×の人</th></tr>${bad.map(z => `<tr><td class="n">${z.no}</td><td>第${z.id.replace('-', '回 問')}</td><td>${esc(z.d)}</td><td class="n">${z.x} / ${z.n}人</td></tr>`).join('')}</table></details>` : ''}</section>`;
+}
 function renderTask() {
   if (!META) return;
   const ms = memUids(), F = window._tf || 'open', A = [];
@@ -502,11 +512,13 @@ function renderTask() {
   $('#tab-task').innerHTML = `<div class="tbar"><h1>課題</h1><span class="r"><button class="btn sub sm" id="tRl">最新にする</button></span></div>
     <section class="blk"><h2>課題を出す</h2><div class="row"><select id="nU" class="tin sh"><option value="_all">参加者全員</option>${grades().filter(g => ms.some(u => gk(u) === g)).map(g => `<option value="g:${esc(g)}">${esc(g)}生 全員</option>`).join('')}${ms.map(u => `<option value="${u}">${esc(nmx(u))}</option>`).join('')}</select><button class="btn" id="nGo">範囲を選ぶ</button></div><p class="mut">1人を選ぶと、その学生の弱い節が最初に入ります。</p></section>
     <section class="blk"><h2>出した課題<span class="sgm" id="tF">${Object.entries(S).map(([k, [t, f]]) => `<button data-f="${k}" class="${k === F ? 'on' : ''}">${t}<small>${A.filter(f).length}</small></button>`).join('')}</span></h2>${L.length ? asgTable(L) : '<p class="mut">ありません。</p>'}</section>
+    ${setBlk(ms)}
     <details class="dmore" id="tOld"${window._to ? ' open' : ''}><summary>基礎学習の回で出す・AIの下書き${dr ? '（' + dr + '件）' : ''}</summary><div class="row"><label>学生 <select id="tU"><option value="">選ぶ</option><option value="_all">参加者全員に同じ課題</option>${ms.map(u => `<option value="${u}"${u === window._tu ? ' selected' : ''}>${esc(nmx(u))}</option>`).join('')}</select></label></div><div id="tBody"></div></details>`;
   asgBind($('#tab-task'));
   $('#tRl').onclick = async () => { await reloadLogs(); renderTask(); };
   $('#tF').onclick = e => { const b = e.target.closest('button'); if (b) { window._tf = b.dataset.f; renderTask(); } };
   $('#nGo').onclick = () => { const v = $('#nU').value, us = v === '_all' ? ms : v.startsWith('g:') ? ms.filter(u => gk(u) === v.slice(2)) : [v]; taskModal(us, us.length === 1 ? nextSteps(pm(us[0]))[0] : weakRows(us.map(pm))[0]); };
+  if ($('#tSet')) $('#tSet').onclick = e => { const b = e.target.closest('button'); if (b) { window._ts = b.dataset.s; renderTask(); } };
   $('#tOld').ontoggle = () => { window._to = $('#tOld').open; };
   $('#tU').onchange = () => { window._tu = $('#tU').value; drawTask(); };
   if (window._to && window._tu) { $('#tU').value = window._tu; drawTask(); }

@@ -3,7 +3,7 @@
 // 一歩ずつの回は ippo/content/<回> のHTMLを iframe(srcdoc) で開く。ページの中の記録（gtag）は postMessage でここへ来て ippo/log/<uid> に足す。
 let UID = null, ME = null, TEACHER = false, META = null, INDEX = null, LOGS = {}, CONFIG = {}, ASSIGN = {}, CUR = null;
 const PAGE_CACHE = {};
-const TABS = ['home', 'ippo', 'drill', 'kq', 'paper', 'quiz', 'rec'];
+const TABS = ['home', 'ippo', 'drill', 'kq', 'paper', 'reg', 'quiz', 'rec'];
 
 // ===== ログインと参加 =====
 inAppNote($('#inappNote'));
@@ -122,8 +122,8 @@ function route() {
   closeViewer();
   const t = curTab();
   TABS.forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
-  ({ kq: 'kq', drill: 'kq', quiz: 'quiz', paper: 'paper' })[t] ? tStart(t) : (T.page && !META.P[T.page] && tStop());
-  ({ home: renderHome, ippo: renderIppo, drill: renderDrill, kq: renderKq, paper: renderPaper, quiz: renderQuiz, rec: renderRec })[t]();
+  ({ kq: 'kq', drill: 'kq', quiz: 'quiz', paper: 'paper', reg: 'paper' })[t] ? tStart(t) : (T.page && !META.P[T.page] && tStop());
+  ({ home: renderHome, ippo: renderIppo, drill: renderDrill, kq: renderKq, paper: renderPaper, reg: renderReg, quiz: renderQuiz, rec: renderRec })[t]();
   renderSide(); renderFacts();
   $('#main').scrollTop = 0; window.scrollTo(0, 0);
 }
@@ -148,10 +148,12 @@ function renderSide() {
   const miss = Object.values(R.kq).filter(k => !k.ok).length;
   const asOpen = Object.values(ASSIGN || {}).filter(a => { const p = asgProg(a, R, LOGS); return !p.done && !p.wait; }).length;
   const v = (h, label, em, on, cls, icn) => `<button class="v${icn ? ' top1' : ''}${on ? ' on' : ''}" data-h="${h}">${icn ? ic(icn) : ''}<span>${label}</span>${em != null ? `<em class="${cls || ''}">${em}</em>` : ''}</button>`;
+  const rS = setList(CONFIG)[0], rs = rS ? { n: setProg(rS, LOGS).n, t: rS.ids.length } : null;
   let h = '<h3>はじめに</h3>' + v('home', 'ホーム', asOpen ? '課題' + asOpen : null, tab === 'home', asOpen ? 'hot' : '', 'home');
   h += '<h3>学ぶ</h3>'
     + v('ippo', '基礎学習', R.pagesDone + '/' + META.order.length, tab === 'ippo' && !sub, '', 'book')
     + v('drill', '過去問', drSaved() ? '続き' : R.nKq ? R.nKq + '問' : null, tab === 'drill' || tab === 'kq', drSaved() ? 'hot' : '', 'pen')
+    + (rs ? v('reg', '作業報告', rs.n + '/' + rs.t, tab === 'reg', rs.n < rs.t ? 'hot' : '', 'check') : '')
     + v('paper', 'スキャン', R.nPaper ? R.nPaper + '問' : null, tab === 'paper', '', 'scan')
     + v('quiz', '小テスト', null, tab === 'quiz', '', 'quiz');
   h += '<h3>自分</h3>' + v('rec', '記録', null, tab === 'rec', '', 'chart');
@@ -194,6 +196,7 @@ function renderHome() {
   const act = (href, icn, t, d, go, extra, cls) => `<a class="act${cls ? ' ' + cls : ''}" href="${href}"><span class="aic">${ic(icn)}</span><span class="atx"><b>${t}</b><span>${d}</span>${extra || ''}</span><span class="ago">${go} ${ic('go')}</span></a>`;
   const miss0 = Object.values(R.kq).filter(k => !k.ok).length;
   if (drSaved()) h += `<a class="act resume" href="#drill/go"><span class="aic">${ic('redo')}</span><span class="atx"><b>解きかけの問題があります</b><span>前の続きから解けます</span></span><span class="ago">続きから ${ic('go')}</span></a>`;
+  h += regHome();
   // 課題＝やる物が残っているときは一番上（終わった物・まだ始まらない物は下）
   const as = Object.entries(ASSIGN || {}).sort((a, b) => (a[1].due || '9') < (b[1].due || '9') ? -1 : 1);
   let asTop = '', asRest = '';
@@ -693,15 +696,15 @@ async function savePaper(rows) {
 function paperHistory() {
   const g = {};
   Object.values(LOGS).filter(l => l.ev === 'kq' && l.paper).forEach(l => {
-    const k = (l.on || day(l.at)) + '|' + (l.ps ? 'S' + l.ps : String(l.qid).split('-')[0]);
+    const k = (l.on || day(l.at)) + '|' + (l.st ? 'T' + l.st : l.ps ? 'S' + l.ps : String(l.qid).split('-')[0]);
     const o = g[k] || (g[k] = { n: 0, ok: 0, lo: 999, hi: 0 });
-    const n = l.ps ? 0 : +String(l.qid).split('-')[1];
+    const n = l.ps || l.st ? 0 : +String(l.qid).split('-')[1];
     o.n++; if (l.ok) o.ok++; o.lo = Math.min(o.lo, n); o.hi = Math.max(o.hi, n);
   });
   const ks = Object.keys(g).sort().reverse();
   if (!ks.length) return '';
   return '<h2>これまでに入れた紙の記録</h2><table><tr><th>解いた日</th><th>回</th><th class="n">番号</th><th class="n">問題</th><th class="n">正解</th><th class="n">%</th></tr>'
-    + ks.map(k => { const [d, y] = k.split('|'), o = g[k]; return `<tr><td>${esc(d)}</td><td>${y[0] === 'S' ? 'セット ' + esc(y.slice(1)) : '第' + esc(y) + '回'}</td><td class="n">${y[0] === 'S' ? '' : o.lo + '〜' + o.hi}</td><td class="n">${o.n}</td><td class="n">${o.ok}</td><td class="n">${pct(o.ok, o.n)}%</td></tr>`; }).join('') + '</table>';
+    + ks.map(k => { const [d, y] = k.split('|'), o = g[k]; return `<tr><td>${esc(d)}</td><td>${y[0] === 'T' ? esc((setList(CONFIG).find(s => s.id === y.slice(1)) || { title: '作業報告' }).title) : y[0] === 'S' ? 'セット ' + esc(y.slice(1)) : '第' + esc(y) + '回'}</td><td class="n">${y[0] === 'S' || y[0] === 'T' ? '' : o.lo + '〜' + o.hi}</td><td class="n">${o.n}</td><td class="n">${o.ok}</td><td class="n">${pct(o.ok, o.n)}%</td></tr>`; }).join('') + '</table>';
 }
 
 // ===== 小テスト（先生が ippo/quiz に入れたら出る） =====

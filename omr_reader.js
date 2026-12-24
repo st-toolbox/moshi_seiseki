@@ -185,6 +185,7 @@
   // 画像（ImageData）1枚を読む。先に自前の用紙（v1）、だめならネクサスの用紙を試す
   function read(img) {
     const G = toGray(img);
+    if (g.OMR_LAYOUT_HOKOKU) { const h = readHokoku(G); if (h.ok) return h; }  // 作業報告の紙（学生の「登録」の画面だけ部品を読み込む）
     const r1 = readV1(G);
     if (r1.ok && r1.tracksFound >= r1.tracksTotal / 2) return r1;
     if (!g.OMR_LAYOUT_NEXUS) return r1;
@@ -197,6 +198,43 @@
     if (r2.stage >= 2) return r2;   // 向きが決まった＝ネクサスの用紙のときだけネクサスの理由
     if (r3.stage >= 1) return r3;   // 左の目印の並びが見つかった＝国試塾の用紙のときだけ国試塾の理由
     return r1;
+  }
+
+  // 作業報告の紙（ippo/hokoku_layout.js）。1問に4つの丸（0=○ 1=× 2=余裕だった 3=調べて書いた）を1つずつ決める
+  // 返り値 rows[番号]＝{ok:1|0|null, e:0|1, w:0|1, f:要確認}。何も塗っていない行は入れない
+  function readHokoku(G) {
+    const H = g.OMR_LAYOUT_HOKOKU, P = findCorners(G); if (!P) return { ok: false, reason: '四隅の■が見つからない' };
+    const C = H.corner, src = [C.TL, C.TR, C.BR, C.BL]; let best = null;
+    for (let k = 0; k < 4; k++) {
+      const dst = [0, 1, 2, 3].map(i => P[(k + i) % 4]), d = (a, b) => Math.hypot(dst[a][0] - dst[b][0], dst[a][1] - dst[b][1]);
+      if (d(0, 1) + d(3, 2) > d(0, 3) + d(1, 2)) continue;
+      const m = homography(src, dst); if (!m) continue;
+      const sc = rectDark(G, m, H.probe.x, H.probe.y, H.probe.w, H.probe.h) - rectDark(G, m, H.antiProbe.x, H.antiProbe.y, H.antiProbe.w, H.antiProbe.h);
+      if (!best || sc > best.sc) best = { sc, dst, m };
+    }
+    if (!best || best.sc < 0.25) return { ok: false, reason: '作業報告の紙ではない' };
+    let map = best.m;
+    const dst2 = src.map((p, i) => { const f = findMark(G, map, p[0], p[1], C.size, C.size, 6, 6); return f ? [best.dst[i][0] + f[0], best.dst[i][1] + f[1]] : best.dst[i]; });
+    map = homography(src, dst2) || map;
+    const pxPerMm = Math.hypot(...[0, 1].map(i => map(105, 150)[i] - map(106, 150)[i]));
+    const T = H.track; let found = 0;
+    const side = x => { const a = H.rows.map(y => { const f = findMark(G, map, x, y, T.w, T.h, 3.5, 1.9), ok = f && Math.hypot(f[0], f[1]) < 4 * f[2]; if (ok) found++; return ok ? [f[0], f[1]] : null; });
+      return a.map((v, i) => { if (v) return v; for (let d = 1; d < a.length; d++) { if (a[i - d]) return a[i - d]; if (a[i + d]) return a[i + d]; } return [0, 0]; }); };
+    const oL = side(T.xL), oR = side(T.xR);
+    if (found < H.rows.length) return { ok: false, reason: '左右の目印が読めない' };
+    const marks = H.bubbles(60).map(b => {
+      const t = (b.x - T.xL) / (T.xR - T.xL), o = [0, 1].map(i => oL[b.row][i] * (1 - t) + oR[b.row][i] * t), [u, v] = map(b.x, b.y);
+      return { kind: 'hk', q: b.q, k: b.k, x: u + o[0], y: v + o[1], r: H.r * pxPerMm, dark: bubbleDark(G, map, o, b.x, b.y, H.r) };
+    });
+    // 空の丸の暗さ＝全体の下から4割目（半分まで塗られていても効く）
+    const base = pct(marks.map(m => m.dark), 0.4), rows = {};
+    marks.forEach(m => { m.on = m.dark >= TH && m.dark - base >= GAP; m.faint = !m.on && m.dark >= TH_F && m.dark - base >= GAP_F; });
+    for (let i = 0; i < marks.length; i += 4) {
+      const a = marks.slice(i, i + 4), on = a.map(m => m.on), any = a.some(m => m.on || m.faint); if (!any) continue;
+      const ok = on[0] === on[1] ? null : on[0] ? 1 : 0;
+      rows[a[0].q] = { ok, e: on[2] ? 1 : 0, w: on[3] ? 1 : 0, f: ok === null || a.some(m => m.faint) || (on[2] && on[3]) };
+    }
+    return { ok: true, sheet: 'hokoku', rows, marks, corners: dst2, tracksFound: found, tracksTotal: H.rows.length * 2, pxPerMm, answers: {}, flags: {}, id: '', idFlags: {}, part: null };
   }
 
   // 自前の用紙（v1）

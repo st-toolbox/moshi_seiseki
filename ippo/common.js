@@ -370,6 +370,7 @@ const kqIn5 = id => !!KQ.years && KQ.years.map(String).indexOf(String(id).split(
 // 過去問の中の切り替え（解く／地図・一覧）
 // 絵（SVG・線画）。絵文字は端末によって化けるので使わない（11/27）
 const IC = {
+  check: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 3h6v3H9z"/><path d="M8 13l3 3 5-6"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
   book: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5"/>',
@@ -484,6 +485,26 @@ document.addEventListener('click', async e => {
     await db.ref('ippo/ask/' + UID + '/' + b.dataset.askId).remove().catch(er => alert('取り消せませんでした：' + er.message));
   }
 });
+
+// ===== 作業報告の課題（ippo/config/sets・学生と先生で同じ数え方・2026-12-25） =====
+// {id,title,from,due,days:[{d,t,ids}]} か {id,title,y:26}（その回の200問を20問ずつ）
+function setList(cfg) {
+  return Object.values((cfg && cfg.sets) || {}).filter(s => s && s.id).map(s => {
+    const days = s.y ? Array.from({ length: 10 }, (_, i) => ({ t: (i * 20 + 1) + '〜' + (i * 20 + 20), ids: Array.from({ length: 20 }, (_, j) => s.y + '-' + (i * 20 + j + 1)) })) : Object.values(s.days || {});
+    return Object.assign({}, s, { days, ids: days.reduce((a, d) => a.concat(d.ids), []) });
+  });
+}
+// 1問ずつの今：{ok,e,w,at}。○×は、始める日より後の過去問の記録（アプリで解いた分・紙・作業報告）のいちばん新しい物。first＝最初の○×
+function setProg(S, logs) {
+  const q = {}, tk = {}, st = S.from ? +new Date(S.from + 'T00:00:00') : 0, has = new Set(S.ids);
+  Object.values(logs || {}).filter(l => l && has.has(l.qid) && (l.st === S.id || l.at >= st)).sort((a, b) => a.at - b.at).forEach(l => {
+    if (l.ev === 'kq') q[l.qid] = Object.assign(q[l.qid] || { first: l.ok ? 1 : 0, e: 0, w: 0 }, { ok: l.ok ? 1 : 0, at: l.at });
+    else if (l.ev === 'tk') tk[l.qid] = l;
+  });
+  Object.keys(tk).forEach(id => { if (q[id]) { q[id].e = tk[id].e ? 1 : 0; q[id].w = tk[id].w ? 1 : 0; } });
+  const v = Object.values(q), c = f => v.filter(f).length;
+  return { q, n: v.length, ok: c(x => x.first), e: c(x => x.e), w: c(x => x.w), days: S.days.filter(d => d.ids.every(id => q[id])).length };
+}
 
 // ===== 課題の進み（学生と先生で同じ数え方・2026-12-25 共通に移した） =====
 // 課題の形：pages＝基礎学習の回／kqn・kqs＝過去問の数／ids＝問題の一覧／book＝テキストに書き込む（set で adone の記録とつなぐ）／from＝始める日
