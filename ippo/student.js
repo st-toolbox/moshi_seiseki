@@ -146,7 +146,7 @@ function renderSide() {
   const R = summarize(LOGS, META), [t, sub] = hashParts();
   const tab = curTab();
   const miss = Object.values(R.kq).filter(k => !k.ok).length;
-  const asOpen = Object.values(ASSIGN || {}).filter(a => !assignProgress(a, R).done).length;
+  const asOpen = Object.values(ASSIGN || {}).filter(a => { const p = asgProg(a, R, LOGS); return !p.done && !p.wait; }).length;
   const v = (h, label, em, on, cls, icn) => `<button class="v${icn ? ' top1' : ''}${on ? ' on' : ''}" data-h="${h}">${icn ? ic(icn) : ''}<span>${label}</span>${em != null ? `<em class="${cls || ''}">${em}</em>` : ''}</button>`;
   let h = '<h3>はじめに</h3>' + v('home', 'ホーム', asOpen ? '課題' + asOpen : null, tab === 'home', asOpen ? 'hot' : '', 'home');
   h += '<h3>学ぶ</h3>'
@@ -182,19 +182,6 @@ function pageLink(id, R, withSubj) {
   const m = META.P[id], st = pageState(R, id);
   return `<li><a href="#p/${id}"><span class="no">第${m.no}回</span><span class="tt">${withSubj ? esc(m.sname) + '｜' : ''}${esc(m.title)}</span><span class="st ${st.cls}">${st.txt}${st.pp && st.pp < 100 ? `<div class="prog"><i style="width:${st.pp}%"></i></div>` : ''}</span></a></li>`;
 }
-function assignProgress(a, R) {
-  const pages = a.pages || [];
-  const pd = pages.filter(id => R.pages[id] && META.P[id] && R.pages[id].done >= META.P[id].total).length;
-  let kqd = 0;
-  if (a.kqn) kqd = Object.keys(R.kq).filter(q => R.kq[q].last >= (a.at || 0) && (!a.kqs || kqIn(R.kq[q], a.kqs))).length;
-  const tot = pages.length + (a.kqn ? 1 : 0), dn = pd + (a.kqn && kqd >= a.kqn ? 1 : 0);
-  return { pd, kqd, done: tot > 0 && dn >= tot };
-}
-function kqIn(k, list) {
-  if (k.s) return list.indexOf(k.s) >= 0;
-  const m = k.page && META.P[k.page];
-  return !!m && META.S[m.subj].kq.some(s => list.indexOf(s) >= 0);
-}
 
 function renderHome() {
   const R = summarize(LOGS, META);
@@ -207,6 +194,22 @@ function renderHome() {
   const act = (href, icn, t, d, go, extra, cls) => `<a class="act${cls ? ' ' + cls : ''}" href="${href}"><span class="aic">${ic(icn)}</span><span class="atx"><b>${t}</b><span>${d}</span>${extra || ''}</span><span class="ago">${go} ${ic('go')}</span></a>`;
   const miss0 = Object.values(R.kq).filter(k => !k.ok).length;
   if (drSaved()) h += `<a class="act resume" href="#drill/go"><span class="aic">${ic('redo')}</span><span class="atx"><b>解きかけの問題があります</b><span>前の続きから解けます</span></span><span class="ago">続きから ${ic('go')}</span></a>`;
+  // 課題＝やる物が残っているときは一番上（終わった物・まだ始まらない物は下）
+  const as = Object.entries(ASSIGN || {}).sort((a, b) => (a[1].due || '9') < (b[1].due || '9') ? -1 : 1);
+  let asTop = '', asRest = '';
+  as.forEach(([k, a]) => {
+    const p = asgProg(a, R, LOGS);
+    if (p.wait) { asRest += `<p class="mut">${+a.from.slice(5, 7)}/${+a.from.slice(8)}から：${esc(a.title || '課題')}（${(a.ids || []).length}問）</p>`; return; }
+    let c = `<div class="card"><b>${esc(a.title || '課題')}</b> ${p.done ? '<span class="tag ok">終わった</span>' : ''}${a.due ? ` <span class="tag warn">${esc(a.due)} まで</span>` : ''}`;
+    if (a.note) c += `<div style="white-space:pre-wrap;margin:6px 0">${esc(a.note)}</div>`;
+    if ((a.pages || []).length) c += '<ul class="plist">' + a.pages.filter(id => META.P[id]).map(id => pageLink(id, R, true)).join('') + '</ul>';
+    if (a.kqn) c += `<p>過去問 ${a.kqs ? esc(a.kqs.join('・')) + ' を' : ''}${a.kqn}問：いま ${Math.min(p.kqd, a.kqn)} 問　<a href="#kq">過去問へ</a>（紙で解いた分も入ります）</p>`;
+    if ((a.ids || []).length) c += `<div class="asq"><span>過去問 <b class="num">${p.idd}</b> / ${a.ids.length}問</span>${p.left.length ? `<button class="btn sm" data-asgo="${k}">${p.idd ? 'つづきを解く' : '解く'}</button>` : `<span class="mut">正解 ${p.idok}問</span>`}</div>`;
+    if (a.book) c += `<div class="asq"><span>間違えた所だけ、言語聴覚士テキストに書き込む</span>${p.bk ? `<span class="mut">書いた${p.bk.bp ? '（' + esc(p.bk.bp) + 'ページ）' : ''}</span>` : `<button class="btn sub sm" data-asbk="${esc(a.set || '')}">書いた</button>`}</div>`;
+    c += '</div>';
+    if (p.done) asRest += c; else asTop += c;
+  });
+  if (asTop) h += '<h2 class="sec">先生からの課題</h2>' + asTop;
   // まずは基礎学習（11/27 運営者「基本スタートは基礎学習・こちらへ誘導」）＝いちばん上の大きな枠
   const tot = META.order.length, pd = R.pagesDone, isDone = id => R.pages[id] && META.P[id] && R.pages[id].done >= META.P[id].total;
   const nx = (lp && !isDone(R.lastPage)) ? R.lastPage : META.order.find(id => !isDone(id));
@@ -232,22 +235,21 @@ function renderHome() {
     <div class="card"><div class="lab">この1週間の時間</div><div class="big">${hm(wk.time)}</div></div>
     <div class="card"><div class="lab">この1週間 過去問</div><div class="big">${wk.nKq}<small>問</small></div></div>
     <div class="card"><div class="lab">この1週間 基礎学習の歩</div><div class="big">${wk.nStep}</div></div></div>`;
-  // 課題
-  const as = Object.entries(ASSIGN || {}).sort((a, b) => (a[1].due || '9') < (b[1].due || '9') ? -1 : 1);
-  h += '<h2>先生からの課題</h2>';
-  if (!as.length) h += '<p class="mut">いまはありません。</p>';
-  as.forEach(([k, a]) => {
-    const p = assignProgress(a, R);
-    h += `<div class="card${p.done ? '' : ' hl'}"><b>${esc(a.title || '課題')}</b> ${p.done ? '<span class="tag ok">終わった</span>' : ''}${a.due ? ` <span class="tag warn">${esc(a.due)} まで</span>` : ''}`;
-    if (a.note) h += `<div style="white-space:pre-wrap;margin:6px 0">${esc(a.note)}</div>`;
-    if ((a.pages || []).length) h += '<ul class="plist">' + a.pages.filter(id => META.P[id]).map(id => pageLink(id, R, true)).join('') + '</ul>';
-    if (a.kqn) h += `<p>過去問 ${a.kqs ? esc(a.kqs.join('・')) + ' を' : ''}${a.kqn}問：いま ${Math.min(p.kqd, a.kqn)} 問　<a href="#kq">過去問へ</a>（紙で解いた分も入ります）</p>`;
-    h += '</div>';
-  });
+  if (!asTop) h += '<h2>先生からの課題</h2>' + (asRest || '<p class="mut">いまはありません。</p>');
+  else if (asRest) h += '<h2>ほかの課題</h2>' + asRest;
   h += `<p class="mut" style="margin-top:18px">これまでの合計：${hm(R.time)}・基礎学習 ${R.pagesDone} / ${META.order.length} 回・過去問 ${R.nKq} 問（紙 ${R.nPaper}）</p>`;
   h += `<p class="mut cs-home">AIによる学習の記録の分析：<b>${CONSENT ? (CONSENT.ai ? '同意している' : '同意していない') : '未回答'}</b>（名前・学籍番号などはAIに渡しません）　<button class="btn sub sm" id="csChange">変える</button></p><div id="csHomeBox"></div>`;
   $('#tab-home').innerHTML = h;
   mapBind();
+  $$('#tab-home [data-asgo]').forEach(b => b.onclick = () => {
+    const p = asgProg(ASSIGN[b.dataset.asgo], summarize(LOGS, META), LOGS);
+    if (drSaved() && !confirm('とちゅうの演習があります。やめて、課題を始めますか？')) return;
+    startRun(p.left, { set: 'task', grade: 'each', time: 'none', open: 0 });
+  });
+  $$('#tab-home [data-asbk]').forEach(b => b.onclick = () => {
+    const v = prompt('書き込んだのは何ページですか？（書かなくてもよい）', ''); if (v === null) return;
+    log({ ev: 'adone', aid: b.dataset.asbk, bp: v.trim().slice(0, 20) }); renderHome(); renderSide();
+  });
   $('#csChange').onclick = e => { e.preventDefault(); consentForm($('#csHomeBox'), () => renderHome(), '変更を保存する'); $('#csHomeBox').scrollIntoView({ behavior: 'smooth' }); };
 }
 

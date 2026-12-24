@@ -6,7 +6,7 @@
 // 印は ev:'kqmark'（on 1/0・最後の物が効く）。解きかけはこの端末に残し、ホームとこの画面の「続きから」で戻れる。
 const DR = { cfg: null, run: null, view: null, tick: null };
 const DR_DEF = { grade: 'each', time: 'none', open: 0, c: { years: [], subjs: [], kw: '', st: 'all', n: 20 } };
-const DR_SET = { all5: '過去5年分をやりきる', rnd: '全科目ランダム', subj: '科目別', year: '回ごと', miss: '間違えたまま', mark: '印を付けた問題', surv: 'サバイバル', custom: '自分で設定', new: 'まだ解いていない', again: 'もう一度' };
+const DR_SET = { all5: '過去5年分をやりきる', rnd: '全科目ランダム', subj: '科目別', year: '回ごと', miss: '間違えたまま', mark: '印を付けた問題', surv: 'サバイバル', custom: '自分で設定', new: 'まだ解いていない', again: 'もう一度', task: '先生からの課題' };
 const drKey = () => 'ippo_drill_' + (UID || '');
 const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };

@@ -481,3 +481,23 @@ document.addEventListener('click', async e => {
     await db.ref('ippo/ask/' + UID + '/' + b.dataset.askId).remove().catch(er => alert('取り消せませんでした：' + er.message));
   }
 });
+
+// ===== 課題の進み（学生と先生で同じ数え方・2026-12-25 共通に移した） =====
+// 課題の形：pages＝基礎学習の回／kqn・kqs＝過去問の数／ids＝問題の一覧／book＝テキストに書き込む（set で adone の記録とつなぐ）／from＝始める日
+function asgProg(a, R, logs) {
+  const pages = a.pages || [], ids = a.ids || [];
+  const st = a.from ? +new Date(a.from + 'T00:00:00') : (a.at || 0);
+  const pd = pages.filter(id => R.pages[id] && META.P[id] && R.pages[id].done >= META.P[id].total).length;
+  let kqd = 0;
+  if (a.kqn) kqd = Object.keys(R.kq).filter(q => R.kq[q].last >= st && (!a.kqs || kqIn(R.kq[q], a.kqs))).length;
+  const did = ids.filter(q => R.kq[q] && R.kq[q].last >= st), idd = did.length, idok = did.filter(q => R.kq[q].ok).length;
+  const bk = a.book && a.set ? Object.values(logs || {}).filter(l => l && l.ev === 'adone' && l.aid === a.set).sort((x, y) => y.at - x.at)[0] || null : null;
+  const tot = pages.length + (a.kqn ? 1 : 0) + (ids.length ? 1 : 0) + (a.book ? 1 : 0);
+  const dn = pd + (a.kqn && kqd >= a.kqn ? 1 : 0) + (ids.length && idd >= ids.length ? 1 : 0) + (bk ? 1 : 0);
+  return { pd, kqd, idd, idok, left: ids.filter(q => did.indexOf(q) < 0), bk, wait: !!a.from && a.from > day(Date.now()), any: pd + kqd + idd > 0 || !!bk, done: tot > 0 && dn >= tot };
+}
+function kqIn(k, list) {
+  if (k.s) return list.indexOf(k.s) >= 0;
+  const m = k.page && META.P[k.page];
+  return !!m && META.S[m.subj].kq.some(s => list.indexOf(s) >= 0);
+}
