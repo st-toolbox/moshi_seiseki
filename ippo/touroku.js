@@ -35,7 +35,8 @@ function drawReg() {
   if (L.length > 1) h += `<div class="rgset">${L.map(s => `<button data-set="${esc(s.id)}" class="${s.id === S.id ? 'on' : ''}">${esc(s.title)}</button>`).join('')}</div>`;
   if (RG.msg) h += `<div class="rgok">${RG.msg}</div>`;
   if (cam) h += `<div class="rgway"><label class="btn">${ic('camera')}カメラで撮る<input id="rgF" type="file" accept="image/*,application/pdf" capture="environment" hidden></label><button class="btn sub" id="rgGo">${ic('pen')}直接登録する</button></div><div id="rgMsg"></div>`;
-  if (RG.cam) h += `<div class="card rgcam"><img src="${RG.cam.img}" alt="読んだ写真" id="rgImg"><div><b>${RG.cam.n}問を読みました。</b><p>${RG.cam.nf ? `オレンジの${RG.cam.nf}問を直して、` : '紙と同じか見て、'}「登録する」を押します。</p></div></div>`;
+  if (RG.cam && RG.cam.ng) h += `<div class="card rgcam"><img src="${RG.cam.img}" alt="撮った写真" id="rgImg"><div><b class="hot">${RG.cam.ng}</b><p>自分で入力できます。下の○×を押して、「登録する」を押します。</p><p class="mut">撮り直すときは、四隅の■を4つとも入れて、明るい所で真上から。</p><button class="btn" id="rgMe">${ic('pen')}自分で入力する</button></div></div>`;
+  else if (RG.cam) h += `<div class="card rgcam"><img src="${RG.cam.img}" alt="読んだ写真" id="rgImg"><div><b>${RG.cam.n}問を読みました。</b><p>${RG.cam.nf ? `オレンジの${RG.cam.nf}問を直して、` : '紙と同じか見て、'}「登録する」を押します。</p></div></div>`;
   h += '<div class="rglist" id="rgL">';
   // 開いておく日＝今日の分（無ければ、まだ終わっていない最初の日）
   const undone = S.days.findIndex(d => d.ids.some(id => !P.q[id])), ti = S.days.findIndex(d => d.d === td), df = ti >= 0 && S.days[ti].ids.some(id => !P.q[id]) ? ti : undone;
@@ -68,7 +69,8 @@ function drawReg() {
   };
   $('#rgS').onclick = rgSend;
   if (cam) {
-    $('#rgGo').onclick = () => { const i = df >= 0 ? df : 0, d = $(`#rgL details[data-i="${i}"]`); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const go = () => { const i = df >= 0 ? df : 0, d = $(`#rgL details[data-i="${i}"]`); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $('#rgGo').onclick = go; if ($('#rgMe')) $('#rgMe').onclick = go;
     $('#rgF').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) rgScan(f); };
   }
   if ($('#rgImg')) $('#rgImg').onclick = () => $('#rgImg').classList.toggle('big');
@@ -91,7 +93,12 @@ async function rgScan(f) {
   try {
     const pg = (await OMR_UI.fileToPages(f))[0]; await new Promise(r => setTimeout(r, 30));
     const { r, cv } = rgRead(pg.canvas);
-    if (!r.ok || r.sheet !== 'hokoku') { m.innerHTML = `<p class="hot">${r.ok ? '作業報告の紙ではありません。' : '読めませんでした。'}</p><p>四隅の■を4つとも入れて、明るい所で真上から撮ってください。</p>`; return; }
+    const k = Math.min(1, 900 / cv.width), c = document.createElement('canvas'); c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
+    const x = c.getContext('2d'); x.drawImage(cv, 0, 0, c.width, c.height);
+    if (!r.ok || r.sheet !== 'hokoku') {   // 読めなくても、写真を見ながら自分で入力できる（押しかけは消さない）
+      RG.cam = { img: c.toDataURL('image/jpeg', .7), ng: r.ok ? '作業報告の紙ではありません。' : '読めませんでした。' };
+      drawReg(); $('.rgcam').scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+    }
     let n = 0, nf = 0; RG.flag = {};
     S.ids.forEach((id, i) => {
       const w = r.rows[i + 1]; if (!w) return; n++;
@@ -99,13 +106,12 @@ async function rgScan(f) {
       if (w.f) { RG.flag[id] = 1; nf++; }
       if (a.ok === v.ok && a.e === v.e && a.w === v.w) delete RG.E[id]; else RG.E[id] = Object.assign(v, { c: 1 });
     });
-    const k = Math.min(1, 900 / cv.width), c = document.createElement('canvas'); c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
-    const x = c.getContext('2d'); x.drawImage(cv, 0, 0, c.width, c.height); x.lineWidth = 2.5;
+    x.lineWidth = 2.5;
     r.marks.forEach(b => { if (!b.on && !b.faint) return; x.strokeStyle = b.faint ? '#D98A00' : '#1F8A5B'; x.beginPath(); x.arc(b.x * k, b.y * k, b.r * k * 1.5, 0, 7); x.stroke(); });
     RG.cam = { img: c.toDataURL('image/jpeg', .7), n, nf }; RG.open = {};
     S.days.forEach((d, i) => { if (d.ids.some(id => RG.flag[id])) RG.open[i] = true; });
     rgSave(); drawReg(); $('.rgcam').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } catch (e) { m.innerHTML = `<p class="hot">読めませんでした：${esc(e.message)}</p>`; }
+  } catch (e) { m.innerHTML = '<p class="hot">この写真は開けませんでした。</p><p>撮り直すか、「直接登録する」で自分で入力します。</p>'; }
 }
 async function rgSend() {
   if (TEACHER) { alert('先生のアカウントでは記録しません'); return; }
