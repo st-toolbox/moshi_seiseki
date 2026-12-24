@@ -856,6 +856,13 @@ thead th{border-bottom:1px solid var(--g5);}
 .hs-tbl th.ex-h{min-width:0;max-width:none;overflow-wrap:anywhere;}
 .hs-tbl .hs-s{border-left:1px solid var(--line);padding-left:4px!important;padding-right:6px!important;white-space:nowrap;}
 .hs-tbl .hs-all{border-left:2px solid var(--g3);}
+/* 計算から外した回・科目の動き */
+.hs-tbl .hs-off,.hs-tbl .hs-off *{color:var(--g3)!important;font-weight:400!important;}
+.hs-tbl col.hs-cmv{width:12.5em;} .hs-tbl:not(.ro-tbl){min-width:1120px;} .hs-tbl th.hs-mv{white-space:nowrap;text-align:left;}
+.mv{display:flex;height:14px;line-height:14px;align-items:center;gap:6px;white-space:nowrap;font-size:12px;} .mv svg{width:56px;height:22px;margin:-4px 0;flex:none;} .hs-tbl td.hs-mv{padding-top:0;padding-bottom:0;}
+.mv polyline{fill:none;stroke-linejoin:round;} .mv .mv-m{stroke:var(--g5);stroke-width:1.8;} .mv .mv-c{stroke:var(--g3);stroke-width:1.4;} .mv .mv-b{stroke:var(--line);stroke-width:1;} .mv circle{fill:var(--g5);}
+@media print{ .hs-mv,.hs-tbl col.hs-cmv{display:none!important;} .hs-tbl:not(.ro-tbl){min-width:0;} }
+body.sm-measuring .hs-mv,body.sm-measuring .hs-tbl col.hs-cmv{display:none!important;} body.sm-measuring .hs-tbl:not(.ro-tbl){min-width:0;}
 .hs-tbl th.hs-empty{color:var(--g3);font-weight:400;}
 .hs-tbl td>.hs-d{min-width:0;margin-left:4px;}
 @media print{ .hs-tbl{min-width:0;} .hs-tbl col.hs-c0{width:8em;} .hs-tbl col.hs-call{width:5em;} .hs-tbl col.hs-cn{width:3em;} .hs-tbl .hs-s .hs-d{display:block;margin:0;font-size:6.5pt;line-height:1;} .hs-tbl th.ex-h{font-size:6.5pt;} }
@@ -1394,7 +1401,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
       </div>
       <div class="card" id="examListCard">
         <div class="card-title">模試一覧</div>
-        <div class="tbl-wrap"><table><thead><tr><th title="チェックした模試を実施日の順に今年度の第1回・第2回…と数える。通算・推移はこの模試だけで出す">今年度</th><th>回</th><th>模試名</th><th>実施日</th><th>受付状態</th><th title="非公開の間は、提出した学生にも点・正誤・正答を見せない（DBのルールで止める）">学生への結果</th><th>操作</th></tr></thead><tbody id="adminExamTable"></tbody></table></div>
+        <div class="tbl-wrap"><table><thead><tr><th title="チェックした模試を実施日の順に今年度の第1回・第2回…と数える。通算・推移はこの模試だけで出す">今年度</th><th title="外すと、推移・全部の模試の合計・前回比・復習の計算に入らない。その回だけの成績は今までどおり見られる">計算に入れる</th><th>回</th><th>模試名</th><th>実施日</th><th>受付状態</th><th title="非公開の間は、提出した学生にも点・正誤・正答を見せない（DBのルールで止める）">学生への結果</th><th>操作</th></tr></thead><tbody id="adminExamTable"></tbody></table></div>
       </div>
     </div>
 
@@ -2228,11 +2235,13 @@ async function importBulkJson() {
 function renderAdminExamTable() {
   const tbody = document.getElementById('adminExamTable');
   if (!tbody) return;
+  const inYear = new Set(yearExams().map(e => e.name));
   tbody.innerHTML = examList.map((e,i) => {
     function toInputDate(d){if(!d)return'';const m=String(d).match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);if(m)return`${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;try{const dt=new Date(d);if(!isNaN(dt))return dt.toISOString().split('T')[0];}catch(e){}return'';}
     const no = e.thisYear ? yearNo(e.name) : null;
     return `<tr data-exam="${esc(e.name)}">
       <td style="text-align:center"><input type="checkbox" data-action="update-year" ${e.thisYear ? 'checked' : ''} title="今年度実施の模試"></td>
+      <td style="text-align:center"><input type="checkbox" data-action="update-calc" ${e.noCalc || !inYear.has(e.name) ? '' : 'checked'} ${inYear.has(e.name) ? '' : 'disabled'} title="${inYear.has(e.name) ? '外すと、推移・全部の模試の合計・前回比・復習の計算に入らない' : '今年度に入っていない模試は計算に入らない'}"></td>
       <td class="mn" style="white-space:nowrap">${no ? '第' + no + '回' : '<span style="color:var(--g3)">—</span>'}</td>
       <td style="font-weight:500">${esc(e.name)}</td>
       <td><input type="date" class="admin-input" style="width:140px;" value="${esc(toInputDate(e.date))}" data-action="update-date"></td>
@@ -2268,6 +2277,7 @@ function renderAdminExamTable() {
     if (action === 'update-date')   updateExamDate(name, ev.target.value);
     if (action === 'update-active') updateExamActive(name, ev.target.value);
     if (action === 'update-year')   updateExamYear(name, ev.target.checked);
+    if (action === 'update-calc')   updateExamCalc(name, ev.target.checked);
   };
 }
 
@@ -2288,6 +2298,17 @@ function updateExamYear(name, on) {
   if (allData[name]?.master) allData[name].master.thisYear = on;
   ctxMemo = {};
   buildExamSel();
+  renderAdminExamTable();
+}
+// 計算に入れる・外す（exams/<name>/noCalc だけを書く。解答・回答には触らない）
+async function updateExamCalc(name, on) {
+  if (!isTeacher) return;
+  const e = examList.find(x => x.name === name); if (!e) return;
+  try { await db.ref('exams/' + name + '/noCalc').set(on ? null : true); }
+  catch (err) { renderAdminExamTable(); return alert('切り替えられませんでした：' + err.message); }
+  e.noCalc = !on;
+  if (allData[name]?.master) allData[name].master.noCalc = !on;
+  ctxMemo = {};
   renderAdminExamTable();
 }
 // 学生への結果の公開（exams/<name>/hidden＝true の間は、学生は secret（正答・問題文）を読めない＝DBのルール）
@@ -2608,7 +2629,7 @@ function ansIsCorrect(correct, user) {
 }
 
 function examsWithSections() {
-  return yearExams().filter(e => allData[e.name]?.master?.sections).map(e => e.name);
+  return calcExams().filter(e => allData[e.name]?.master?.sections).map(e => e.name);
 }
 function scopeExams(scope) {
   if (scope === 'exam') return currentExam ? [currentExam] : [];
@@ -3459,13 +3480,19 @@ function buildExamSel() {
   if (!list.some(e => e.name === currentExam)) currentExam = (list.find(e => nResp(e.name)) || list[0])?.name || '';
   sel.value = currentExam;
 }
+// 計算に入れる模試＝今年度の模試から「計算に入れる」のチェックを外した回（noCalc）を除いた物。推移・通算・前回比・復習はこれで出す。外した回も「この模試」では見られる
+function calcExams() { return yearExams().filter(e => !e.noCalc); }
+function yearTakenBy(uid) { return yearExams().filter(e => examTotal(e.name, uid)); }   // 外した回も含む（一覧に薄く出す用）
+function seriesOf(ex) {   // 前回・推移に使う並び（見ている模試そのものは外した回でも入れる）
+  return (yearExams().some(e => e.name === ex) ? yearExams() : examList).filter(e => !e.noCalc || e.name === ex);
+}
 function yearExams() { const y = examList.filter(e => e.thisYear); return y.length ? y : examList; }
 function yearNo(name) {   // 実施日の順に今年度の第何回か（チェックが無い模試は null）
   const y = examList.filter(e => e.thisYear).slice().sort((a, b) => (a.date ? new Date(a.date) : Infinity) - (b.date ? new Date(b.date) : Infinity) || String(a.name).localeCompare(String(b.name)));
   const i = y.findIndex(e => e.name === name);
   return i < 0 ? null : i + 1;
 }
-function examsTakenBy(uid) { return yearExams().filter(e => examTotal(e.name, uid)); }  // 今年度・新しい順
+function examsTakenBy(uid) { return calcExams().filter(e => examTotal(e.name, uid)); }  // 計算に入れる模試・新しい順
 function shortExam(name) { const no = yearNo(name), n = String(name || '').replace(/_/g, ' '); return no ? `第${no}回 ${n}` : n; }
 function signed(v) { return v > 0 ? '+' + v : v < 0 ? '−' + (-v) : '±0'; }
 
@@ -3837,7 +3864,7 @@ function renderRoster() {
 // この模試：学生ごとの点（旧：学生一覧の「この模試」）
 // 分布の棒に載せる苗字（午前午後とも出した学生＝分布と同じ母集団）
 function prevTotal(ex, uid) {
-  const yl = yearExams().some(e => e.name === ex) ? yearExams() : examList, idx = yl.findIndex(e => e.name === ex);
+  const yl = seriesOf(ex), idx = yl.findIndex(e => e.name === ex);
   if (idx < 0) return null;
   const p = yl.slice(idx + 1).find(e => examTotal(e.name, uid)?.full);
   return p ? examTotal(p.name, uid).total : null;
@@ -3847,7 +3874,7 @@ function histPeople(ex) {
     .map(r => ({ uid: r.s.uid, t: r.t.total, pt: prevTotal(ex, r.s.uid), gk: r.s.gakunen || '', nm: String(r.s.name || stuNo(r.s)).trim().split(/[\s　]+/)[0] }));
 }
 function examStudentsHtml(ex) {
-  const yl = yearExams().some(e => e.name === ex) ? yearExams() : examList;   // 前回・推移は今年度の模試の中で
+  const yl = seriesOf(ex);   // 前回・推移は今年度の模試の中で
   const list = getActiveStudents(), idx = yl.findIndex(e => e.name === ex);
   const rows = list.map(s => {
     const t = examTotal(ex, s.uid);
@@ -3957,7 +3984,7 @@ function karteHtml(uid, rows, showAll) {
   if (me) h += karteStarHtml(ex, uid, st);
   h += '</div>';   // 印刷1ページ目ここまで（kp1）
   // 印刷だけ：最後に「全部の模試」の模試成績一覧を1枚足す（画面には出さない）
-  const takenAll = examsTakenBy(uid);
+  const takenAll = yearTakenBy(uid);
   const histP = takenAll.length ? `<div class="ka-histp">${karteTrendHtml(uid, true)}${karteHistHtml(uid, [...takenAll].reverse())}</div>` : '';
   if (hasMap) h += `<section class="v2-block sm-fit"><div class="v2-h"><h2>この模試の出題マップ</h2></div><div class="v2-note" style="margin-bottom:10px">出た範囲を 科目 ▸ 章 ▸ 節 で。バーと%は${isTeacher ? '本人' : 'あなた'}の正答率（赤 50%未満）、バーの上の縦線がクラス正答率。最初は章まで開いている（章を開くと節）。<b class="sm-star">★</b>＝上の「問題ごとの正誤・弱点」の★がある所（数字は問題数）</div>${secMapHtml(ex, st, uid)}</section>`;
   return h + histP;
@@ -3993,18 +4020,32 @@ function karteAllHtml(uid, rows, showAll) {
       : `<div class="v2-lab">120点まで（最新）</div><div class="ka-gap-v">あと ${gap}<small>点</small></div>`}</div></section>`;
 
   h += karteTrendHtml(uid, true);
-  h += karteHistHtml(uid, [...taken].reverse());
+  h += karteHistHtml(uid, yearTakenBy(uid).reverse());
   h += '</div>';   // 印刷1ページ目ここまで（kp1）
   h += `<section class="v2-block sm-fit"><div class="v2-h"><h2>全部の模試の出題マップ</h2></div><div class="v2-note" style="margin-bottom:10px">受けた模試 ${taken.length}回を合わせて 科目 ▸ 章 ▸ 節 で。バーと%は${isTeacher ? '本人' : 'あなた'}の正答率（赤 50%未満）、バーの上の縦線がクラス正答率（同じ模試のクラスを合わせたもの）。最初は章まで開いている（章を開くと節）</div>${secMapHtml(taken.map(e => e.name), null, uid)}</section>`;
   return h;
+}
+// 科目の動き：1回の問題数が少なく1回ごとの%は揺れるので、その科目が出た模試を3回分ずつ合わせて1点にし、1回ずつずらしてつなぐ
+function catMoveHtml(own, cls, c) {
+  const at = own.map((o, i) => o[c]?.t ? i : -1).filter(i => i >= 0), K = 3;
+  if (at.length <= K) return '<span class="muted">—</span>';
+  const pts = at.slice(K - 1).map((_, j) => at.slice(j, j + K)).map(w => {
+    const p = src => { const v = w.reduce((a, i) => ({ c: a.c + (src[i][c]?.c || 0), t: a.t + (src[i][c]?.t || 0) }), { c: 0, t: 0 }); return v.t ? { p: Math.round(v.c / v.t * 100), t: v.t } : null; };
+    return { me: p(own), cl: w.every(i => cls[i][c]?.t) ? p(cls) : null };
+  });
+  const W = 56, H = 22, P = 2.6, x = i => P + i / (pts.length - 1) * (W - 2 * P), y = v => P + (1 - v / 100) * (H - 2 * P);
+  const line = (k, cl) => { const q = pts.map((d, i) => d[k] && `${x(i)},${y(d[k].p)}`).filter(Boolean); return q.length > 1 ? `<polyline class="${cl}" points="${q.join(' ')}"/>` : ''; };
+  const a = pts[0], b = pts[pts.length - 1], t = d => `${d.me.p}%（${d.me.t}問${d.cl ? `・クラス ${d.cl.p}%` : ''}）`;
+  return `<span class="mv" title="はじめの3回 ${t(a)} → 最近の3回 ${t(b)}"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><line class="mv-b" x1="0" x2="${W}" y1="${y(50)}" y2="${y(50)}"/>${line('cl', 'mv-c')}${line('me', 'mv-m')}<circle cx="${x(pts.length - 1)}" cy="${y(b.me.p)}" r="2.6"/></svg><span class="mn">${a.me.p}→<b>${b.me.p}</b>%</span></span>`;
 }
 // 全部の模試：模試成績一覧（全部の模試の分野別の表と同じ形。セル＝本人の正答率＋クラスとの差）。exs は古い順
 function karteHistHtml(uid, exs) {
   const own = exs.map(e => studentCatStats(e.name, uid)), cls = exs.map(e => classCatStats(e.name, ctx(e.name)));
   const add = (sum, o) => Object.entries(o).forEach(([c, v]) => { const x = sum[c] || (sum[c] = { c: 0, t: 0 }); x.c += v.c; x.t += v.t; });
   const sum = {}, csum = {};
-  own.forEach(o => add(sum, o)); cls.forEach(o => add(csum, o));
-  const cats = Object.keys(sum).filter(c => sum[c].t);
+  const on = exs.map(e => !e.noCalc), off = i => on[i] ? '' : ' hs-off';   // 計算から外した回は薄く出すだけ
+  own.forEach((o, i) => on[i] && add(sum, o)); cls.forEach((o, i) => on[i] && add(csum, o));
+  const cats = [...new Set(own.flatMap(o => Object.keys(o).filter(c => o[c].t)))];
   const pc = v => v && v.t ? Math.round(v.c / v.t * 100) : null;
   const who = isTeacher ? '本人' : 'あなた';
   const td = (my, cl, n, k = '') => {
@@ -4017,15 +4058,15 @@ function karteHistHtml(uid, exs) {
   // 模試は左から積む。最初から10回分の枠を取っておく（右は空いたまま）
   const SLOTS = Math.max(10, exs.length), empty = SLOTS - exs.length;
   const pad = cell => cell.repeat(empty);
-  const srow = (lab, f, cls2) => `<tr${cls2 ? ` class="${cls2}"` : ''}><td>${lab}</td>${exs.map((e, i) => `<td class="r mn hs-s">${f(i) ?? '—'}</td>`).join('')}${pad('<td class="hs-s"></td>')}<td class="hs-all"></td><td></td></tr>`;
+  const srow = (lab, f, cls2) => `<tr${cls2 ? ` class="${cls2}"` : ''}><td>${lab}</td>${exs.map((e, i) => `<td class="r mn hs-s${off(i)}">${f(i) ?? '—'}</td>`).join('')}${pad('<td class="hs-s"></td>')}<td class="hs-all"></td><td></td><td class="hs-mv"></td></tr>`;
   const [a, bb] = splitCats(cats);
-  const grp = (names, head) => names.length ? `<tr class="grp-row${kgCls(head)}"><td colspan="${SLOTS + 3}">${head}</td></tr>` +
-    names.map(c => `<tr><td>${esc(c)}</td>${exs.map((e, i) => td(pc(own[i][c]), pc(cls[i][c]), own[i][c]?.t, 'hs-s')).join('')}${pad('<td class="hs-s"></td>')}${td(pc(sum[c]), pc(csum[c]), 0, 'hs-all')}<td class="r mn muted">${sum[c].t}</td></tr>`).join('') : '';
+  const grp = (names, head) => names.length ? `<tr class="grp-row${kgCls(head)}"><td colspan="${SLOTS + 3}">${head}</td><td class="hs-mv"></td></tr>` +
+    names.map(c => `<tr><td>${esc(c)}</td>${exs.map((e, i) => td(pc(own[i][c]), pc(cls[i][c]), own[i][c]?.t, 'hs-s' + off(i))).join('')}${pad('<td class="hs-s"></td>')}${td(pc(sum[c]), pc(csum[c]), 0, 'hs-all')}<td class="r mn muted">${sum[c]?.t || 0}</td><td class="hs-mv">${catMoveHtml(own.filter((o, i) => on[i]), cls.filter((o, i) => on[i]), c)}</td></tr>`).join('') : '';
   return `<section class="v2-block" style="margin-top:34px"><div class="v2-h"><h2>模試成績一覧</h2><span class="v2-note">${who}の正答率　小さい数字＝クラスとの差　赤 50%未満　緑 70%以上</span></div>` +
-    `<div class="tbl-wrap"><table class="v2-tbl trend-tbl cat-tr hs-tbl"><colgroup><col class="hs-c0">${'<col>'.repeat(SLOTS)}<col class="hs-call"><col class="hs-cn"></colgroup><thead><tr><th></th>${exs.map(e => `<th class="r ex-h hs-s">${esc(shortExam(e.name))}${e.date ? `<span>${esc(formatDate(e.date))}</span>` : ''}</th>`).join('')}${Array.from({ length: empty }, (_, i) => `<th class="r ex-h hs-s hs-empty">${exs.length + i + 1}回目</th>`).join('')}<th class="r hs-all">全部の模試</th><th class="r">問題数</th></tr></thead><tbody>` +
+    `<div class="tbl-wrap"><table class="v2-tbl trend-tbl cat-tr hs-tbl"><colgroup><col class="hs-c0">${'<col>'.repeat(SLOTS)}<col class="hs-call"><col class="hs-cn"><col class="hs-cmv"></colgroup><thead><tr><th></th>${exs.map((e, i) => `<th class="r ex-h hs-s${off(i)}">${esc(shortExam(e.name))}${e.date ? `<span>${esc(formatDate(e.date))}</span>` : ''}${on[i] ? '' : '<span>計算外</span>'}</th>`).join('')}${Array.from({ length: empty }, (_, i) => `<th class="r ex-h hs-s hs-empty">${exs.length + i + 1}回目</th>`).join('')}<th class="r hs-all">全部の模試</th><th class="r">問題数</th><th class="hs-mv">動き（はじめ→最近）</th></tr></thead><tbody>` +
     srow('午前', i => tot[i]?.am) + srow('午後', i => tot[i]?.pm) + srow('合計', i => tot[i] ? `<b>${tot[i].total}</b>${tot[i].full ? '' : '*'}` : null, 'hs-tot') +
     srow('クラス平均', i => avg[i], 'hs-avg') +
-    grp(a, '基礎') + grp(bb, '専門') + '</tbody></table></div><div class="v2-cap">—＝その模試では出ていない分野。セルにマウスを乗せると問題数とクラスの正答率。全部の模試＝受けた模試を合わせた正答率、問題数＝その合計。* は片方の時限だけ提出。</div></section>';
+    grp(a, '基礎') + grp(bb, '専門') + `</tbody></table></div><div class="v2-cap">—＝その模試では出ていない分野。セルにマウスを乗せると問題数とクラスの正答率。全部の模試＝受けた模試を合わせた正答率、問題数＝その合計。* は片方の時限だけ提出。${on.every(Boolean) ? '' : '計算外＝全部の模試と動きに入れていない回。'}<span class="hs-mv">動き＝その科目が出た模試を3回分ずつ合わせてずらした正答率（濃い線＝${who}・灰色＝クラス・上下は0〜100%）。4回以上出た科目だけ。問題数が少ない科目は大きく揺れる。</span></div></section>`;
 }
 // 全部の模試：出題マップ（今年度の模試を全部合わせる。この模試の出題マップと同じ形）
 function allMapHtml(exs) {
@@ -4116,7 +4157,7 @@ async function renderDrill() {
 async function printAllDrill() {
   document.querySelectorAll('.student-print-page').forEach(el => el.remove());
   const container = document.querySelector('.main');
-  const list = getActiveStudents().filter(s => examsTakenBy(s.uid).length);
+  const list = getActiveStudents().filter(s => examsTakenBy(s.uid).length || (drillScope !== 'all' && examTotal(currentExam, s.uid)));
   if (!list.length) { alert('印刷できる学生がいません'); return; }
   showLoading('全学生の復習を作成中...');
   ctxMemo = {};
@@ -4344,14 +4385,14 @@ function renderRosterTrend(box) {
   const list = getActiveStudents();
   const exs = yearExams().filter(e => list.some(s => examTotal(e.name, s.uid))).slice().reverse();  // 今年度・古い順
   document.getElementById('roTitle').textContent = '点数の推移';
-  document.getElementById('roSub').textContent = `対象 ${currentGakunenFilter}　·　模試 ${exs.length}回　·　学生 ${list.length}人`;
+  document.getElementById('roSub').textContent = `対象 ${currentGakunenFilter}　·　模試 ${exs.filter(e => !e.noCalc).length}回　·　学生 ${list.length}人`;
   if (!list.length || !exs.length) { box.innerHTML = '<div class="v2-empty">表示できる模試がありません。</div>'; return; }
-  const avg = exs.map(e => ctx(e.name)?.avg ?? null);
+  const avg = exs.map(e => ctx(e.name)?.avg ?? null), on = exs.map(e => !e.noCalc), cnt = a => a.filter((_, i) => on[i]), off = i => on[i] ? '' : ' hs-off';   // 計算から外した回は表に薄く出すだけ
   const navg = exs.some(e => natOf(e.name)?.mean != null) ? exs.map(e => natOf(e.name)?.mean ?? null) : null;
   const rows = list.map(s => {
     const ts = exs.map(e => examTotal(e.name, s.uid));
-    const got = ts.filter(t => t && t.full);
-    const li = ts.map((t, i) => t && t.full ? i : -1).filter(i => i >= 0).pop() ?? -1;
+    const got = cnt(ts).filter(t => t && t.full);
+    const li = ts.map((t, i) => on[i] && t && t.full ? i : -1).filter(i => i >= 0).pop() ?? -1;
     return { s, ts, li, last: got.length ? got[got.length - 1].total : null, gain: got.length > 1 ? got[got.length - 1].total - got[0].total : null };
   });
   roSort(rows, 'trend', (r, k) => {
@@ -4363,19 +4404,19 @@ function renderRosterTrend(box) {
   });
   // 色は「この模試」の表と同じ：合格ライン120点との差で6段（bandCls）
   const sc = (v, i) => bandCls(v, PASS_LINE);
-  const cell = (t, i) => !t ? '<td class="r mn muted hs-s">—</td>' : `<td class="r mn hs-s${t.full ? sc(t.total, i) : ''}">${t.total}${t.full ? '' : '<span class="muted">*</span>'}</td>`;
-  let h = `<section class="v2-block"><div class="trend-scroll">${trendAllSvg(exs, rows.map(r => r.ts.map(t => t && t.full ? t.total : null)), avg, rows.map(r => ({ uid: r.s.uid, label: r.s.name || stuNo(r.s) })), navg)}</div>` +
+  const cell = (t, i) => !t ? `<td class="r mn muted hs-s${off(i)}">—</td>` : `<td class="r mn hs-s${off(i)}${t.full && on[i] ? sc(t.total, i) : ''}">${t.total}${t.full ? '' : '<span class="muted">*</span>'}</td>`;
+  let h = `<section class="v2-block"><div class="trend-scroll">${trendAllSvg(cnt(exs), rows.map(r => cnt(r.ts).map(t => t && t.full ? t.total : null)), cnt(avg), rows.map(r => ({ uid: r.s.uid, label: r.s.name || stuNo(r.s) })), navg && cnt(navg))}</div>` +
     '<div class="legend"><span><i class="cls"></i>クラス平均</span>' + (navg ? '<span class="nat-t"><i class="nat"></i>全国平均</span>' : '') + '<span><i class="stu"></i>学生1人ずつ</span><span><i class="hl"></i>強調した学生</span><span><i class="pl"></i>120点</span><button class="linkbtn" id="hlClear" hidden onclick="trendHl.clear();applyTrendHl(document.getElementById(\'roBody\'))"></button></div>' +
     '<div class="v2-cap">下の表で学生の行をクリックすると、その学生の線がグラフで強調され、各回の点数と名前が出ます。別の学生を押すとその学生に切り替わり、同じ学生をもう一度押すと解除。カルテを開くときは行の右端の「カルテ」から。</div></section>';
   // 模試は左から積む。最初から10回分の枠を取っておく（カルテの模試成績一覧と同じ）
   const SLOTS = Math.max(10, exs.length), pad = '<td class="hs-s"></td>'.repeat(SLOTS - exs.length);
-  h += `<div class="tbl-wrap"><table class="v2-tbl trend-tbl hs-tbl ro-tbl"><colgroup><col class="ro-cno"><col class="ro-cnm">${'<col>'.repeat(SLOTS)}<col class="ro-cl"><col class="ro-cg"><col class="ro-cb"></colgroup><thead><tr>${roTh('trend', 'num', '学生番号')}${roTh('trend', 'name', '名前')}${exs.map((e, i) => roTh('trend', 'e' + i, `${esc(shortExam(e.name))}${e.date ? `<span>${esc(formatDate(e.date))}</span>` : ''}`, 'r ex-h hs-s')).join('')}${Array.from({ length: SLOTS - exs.length }, (_, i) => `<th class="r ex-h hs-s hs-empty">${exs.length + i + 1}回目</th>`).join('')}${roTh('trend', 'last', '最新', 'r hs-all')}${roTh('trend', 'gain', '初回から', 'r')}<th></th></tr></thead><tbody>` +
-    `<tr class="avg-row hs-avg"><td></td><td>クラス平均</td>${avg.map(v => `<td class="r mn hs-s">${v ?? '—'}</td>`).join('')}${pad}<td class="r mn hs-all">${avg.filter(v => v != null).slice(-1)[0] ?? '—'}</td><td></td><td></td></tr>` +
-    (navg ? `<tr class="avg-row nat-row hs-avg"><td></td><td>全国平均</td>${navg.map(v => `<td class="r mn hs-s">${v ?? '—'}</td>`).join('')}${pad}<td class="hs-all"></td><td></td><td></td></tr>` : '') +
+  h += `<div class="tbl-wrap"><table class="v2-tbl trend-tbl hs-tbl ro-tbl"><colgroup><col class="ro-cno"><col class="ro-cnm">${'<col>'.repeat(SLOTS)}<col class="ro-cl"><col class="ro-cg"><col class="ro-cb"></colgroup><thead><tr>${roTh('trend', 'num', '学生番号')}${roTh('trend', 'name', '名前')}${exs.map((e, i) => roTh('trend', 'e' + i, `${esc(shortExam(e.name))}${e.date ? `<span>${esc(formatDate(e.date))}</span>` : ''}${on[i] ? '' : '<span>計算外</span>'}`, 'r ex-h hs-s' + off(i))).join('')}${Array.from({ length: SLOTS - exs.length }, (_, i) => `<th class="r ex-h hs-s hs-empty">${exs.length + i + 1}回目</th>`).join('')}${roTh('trend', 'last', '最新', 'r hs-all')}${roTh('trend', 'gain', '初回から', 'r')}<th></th></tr></thead><tbody>` +
+    `<tr class="avg-row hs-avg"><td></td><td>クラス平均</td>${avg.map((v, i) => `<td class="r mn hs-s${off(i)}">${v ?? '—'}</td>`).join('')}${pad}<td class="r mn hs-all">${cnt(avg).filter(v => v != null).slice(-1)[0] ?? '—'}</td><td></td><td></td></tr>` +
+    (navg ? `<tr class="avg-row nat-row hs-avg"><td></td><td>全国平均</td>${navg.map((v, i) => `<td class="r mn hs-s${off(i)}">${v ?? '—'}</td>`).join('')}${pad}<td class="hs-all"></td><td></td><td></td></tr>` : '') +
     rows.map(r => `<tr class="click" data-uid="${esc(r.s.uid)}"><td class="mn sno">${esc(stuNo(r.s))}</td><td class="nm">${esc(r.s.name || (r.s.email || '').split('@')[0])}</td>${r.ts.map(cell).join('')}${pad}<td class="r mn hs-all${r.last == null ? '' : sc(r.last, r.li)}">${r.last ?? '—'}</td>` +
       `<td class="r mn ${r.gain > 0 ? 'up' : r.gain < 0 ? 'dn' : ''}">${r.gain == null ? '—' : signed(r.gain)}</td><td class="r"><button class="ka-go" data-go="${esc(r.s.uid)}">カルテ</button></td></tr>`).join('') +
-    '</tbody></table></div><div class="v2-cap">見出しをクリックで並べ替え（もう一度で逆順）。行をクリックでグラフに強調（押すたびに切り替え・同じ行でもう一度押すと解除）。右端の「カルテ」でその学生のカルテへ。色＝合格ライン120点との差（下の6段）。* は片方の時限だけ提出（グラフ・最新・初回からには入れない）。「最新」＝両方の時限を出した最後の模試の点。「初回から」＝最初に受けた模試から最新までの差。' + bandLegend() + '</div>';
-  h += allMapHtml(exs);
+    '</tbody></table></div><div class="v2-cap">見出しをクリックで並べ替え（もう一度で逆順）。行をクリックでグラフに強調（押すたびに切り替え・同じ行でもう一度押すと解除）。右端の「カルテ」でその学生のカルテへ。色＝合格ライン120点との差（下の6段）。* は片方の時限だけ提出（グラフ・最新・初回からには入れない）。「最新」＝両方の時限を出した最後の模試の点。「初回から」＝最初に受けた模試から最新までの差。' + (on.every(Boolean) ? '' : '計算外＝グラフ・最新・初回からに入れていない回。') + bandLegend() + '</div>';
+  h += allMapHtml(cnt(exs));
   box.innerHTML = h;
   roBindSort(box, 'trend');
   box.querySelectorAll('tr[data-uid]').forEach(tr => tr.addEventListener('click', () => {
