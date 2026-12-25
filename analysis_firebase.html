@@ -1015,6 +1015,26 @@ body:not(.pg-allpr) .pr-all{display:none!important;}
 .exq-no{font-size:12.5px;color:var(--g4);}
 .exq .exw-meta{grid-column:2 / 4;}
 .exq .exw-p{font-size:16px;}
+/* スマホの上のメニュー：1段目＝よく使う画面を同じ幅のボタンで、2段目＝学年と「管理・その他」。残りは開いた時だけ2列で出す */
+@media screen and (max-width:760px){
+  .sidebar{gap:8px 6px;}
+  .sidebar .nav-item,.sidebar .nav-admin .nav-item{order:1;flex:1 0 calc(25% - 5px);min-width:0;width:auto;min-height:44px;justify-content:center;text-align:center;padding:4px 2px;font-size:13px;white-space:nowrap;color:var(--g5)!important;background:var(--paper)!important;border:1px solid var(--g3)!important;border-radius:var(--rs);}
+  .sidebar .nav-item.active,.sidebar .nav-admin .nav-item.active{background:var(--g5)!important;color:#fff!important;border-color:var(--g5)!important;box-shadow:none;border-radius:var(--rs);}
+  body.is-student .sidebar .nav-item,body.sv-on .sidebar .nav-item{flex-basis:calc(50% - 3px);}
+  .sidebar .nav-gk{order:2;flex:1 1 0;flex-wrap:nowrap!important;gap:0!important;padding:0!important;}
+  .sidebar .gakunen-filter-btn{flex:1 1 0;min-height:40px;padding:0;font-size:13px;border:1px solid var(--g3);border-radius:0;color:var(--g5);}
+  .sidebar .gakunen-filter-btn+.gakunen-filter-btn{border-left:none;}
+  .sidebar .gakunen-filter-btn:first-child{border-radius:var(--rs) 0 0 var(--rs);} .sidebar .gakunen-filter-btn:last-child{border-radius:0 var(--rs) var(--rs) 0;}
+  .sidebar .gakunen-filter-btn.active{color:#fff;border-color:var(--g5);}
+  .sidebar .nav-admin,body.adm-open .sidebar .nav-admin{display:contents;}
+  .sidebar .nav-admin .adm-tg,body.adm-open .sidebar .nav-admin .adm-tg{order:3;flex:0 0 auto;min-height:40px;padding:0 12px;gap:6px;}
+  body.adm-open .sidebar .adm-tg{background:var(--g2)!important;}
+  body:not(.adm-open) .sidebar:has(.nav-admin .nav-item.active,.nav-x.active) .adm-tg{background:var(--g5)!important;color:#fff!important;}
+  body:not(.is-student):not(.sv-on) .sidebar .nav-x,.sidebar .nav-admin .nav-item:not(.adm-tg){order:4;flex:0 0 calc(50% - 3px);justify-content:flex-start;text-align:left;padding:4px 10px;font-size:12px;min-height:42px;}
+  body:not(.is-student):not(.sv-on):not(.adm-open) .sidebar .nav-x{display:none!important;}
+  .sidebar .nat-tg.nav-x{justify-content:space-between!important;border:1px solid var(--g3);border-radius:var(--rs);color:var(--g5);}
+  body:not(.is-student):not(.sv-on) .topbar .role-badge{display:none;}
+}
 /* 解答一覧（弱点と切り替え）。印刷と印刷の測りではいつも弱点の側を出す */
 .ka-list{display:none;}
 @media screen{ body:not(.sm-measuring) .ka-star.is-list .ka-list{display:block;} body:not(.sm-measuring) .ka-star.is-list .ka-weak{display:none;} }
@@ -1296,7 +1316,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
     <span class="role-badge" id="userRole">教員</span>
   </div>
   <div class="sv" id="svWrap" style="display:none;">
-    <button class="sv-btn" id="svBtn" onclick="svToggle()"><span class="t-lg">学生の立場で見る</span><span class="t-sm">学生</span></button>
+    <button class="sv-btn" id="svBtn" onclick="svToggle()"><span class="t-lg">学生の立場で見る</span><span class="t-sm">学生で見る</span></button>
     <div class="sv-pop" id="svPop" hidden>
       <div class="sv-pop-h">どの学生の画面を見るか</div>
       <select id="svSel" size="12" onchange="svEnter(this.value)"></select>
@@ -1314,7 +1334,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
   <!-- SIDEBAR -->
   <nav class="sidebar">
     <div class="nav-section-label nav-target">対象</div>
-    <div class="teacher-only" style="display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 8px;">
+    <div class="teacher-only nav-gk" style="display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 8px;">
       <button class="gakunen-filter-btn" data-val="全員" onclick="onGakunenFilterChange('全員')">全員</button>
       <button class="gakunen-filter-btn active" data-val="3年" onclick="onGakunenFilterChange('3年')">3年</button>
       <button class="gakunen-filter-btn" data-val="2年" onclick="onGakunenFilterChange('2年')">2年</button>
@@ -1329,20 +1349,20 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
     <button class="nav-item" data-page="karte" id="navKarte" onclick="showPage('karte',this)">学生カルテ</button>
     <button class="nav-item" data-page="drill" onclick="showPage('drill',this)">復習</button>
     <a class="nav-item student-only" href="marksheet_firebase.html" target="_blank" rel="noopener noreferrer">マークシート ↗</a>
-    <a class="nav-item teacher-only" href="kakomon_print.html" target="_blank" rel="noopener noreferrer">過去問プリント ↗</a>
-    <button class="nat-tg teacher-only" id="natBtn" onclick="setNat(!natOn)" title="外部模試の全国版成績（全国平均・問題ごとの全国正答率）を重ねて表示する"><span>全国<span class="t-lg">データ</span></span><span class="nat-sw" id="natSw">表示しない</span></button>
+    <a class="nav-item nav-x teacher-only" href="kakomon_print.html" target="_blank" rel="noopener noreferrer">過去問プリント ↗</a>
+    <button class="nat-tg nav-x teacher-only" id="natBtn" onclick="setNat(!natOn)" title="外部模試の全国版成績（全国平均・問題ごとの全国正答率）を重ねて表示する"><span>全国<span class="t-lg">データ</span></span><span class="nat-sw" id="natSw">表示しない</span></button>
     <div class="nav-section-label">読み物</div>
-    <button class="nav-item" data-page="scope" onclick="showPage('scope',this)">出題範囲</button>
+    <button class="nav-item nav-x" data-page="scope" onclick="showPage('scope',this)">出題範囲</button>
     <div class="teacher-only nav-admin">
     <div class="nav-section-label">管理</div>
-    <button class="nav-item adm-tg" id="admTg" onclick="document.body.classList.toggle('adm-open')">管理 <span class="adm-ar">▾</span></button>
+    <button class="nav-item adm-tg" id="admTg" onclick="document.body.classList.toggle('adm-open')">管理・その他 <span class="adm-ar">▾</span></button>
     <button class="nav-item" data-page="admin_exam" onclick="showPage('admin_exam',this)">模試一覧・計画</button>
     <button class="nav-item" data-page="data_edit" onclick="showPage('data_edit',this)">模試データ編集</button>
     <button class="nav-item" data-page="admin_student" onclick="showPage('admin_student',this)">学生リスト編集</button>
     <button class="nav-item" data-page="responses" onclick="showPage('responses',this)">回答データ</button>
     <button class="nav-item" data-page="admin_teacher" onclick="showPage('admin_teacher',this)">教員リスト編集</button>
     <button class="nav-item" data-page="paper_print" onclick="showPage('paper_print',this)">マークシート印刷</button>
-    <button class="nav-item" data-page="paper_scan" onclick="showPage('paper_scan',this)">マークシート取り込み・許可</button>
+    <button class="nav-item" data-page="paper_scan" onclick="showPage('paper_scan',this)"><span class="t-lg">マークシート取り込み・許可</span><span class="t-sm">取り込み・許可</span></button>
     </div>
   </nav>
 
@@ -2050,7 +2070,7 @@ function svExit() {
   const stu = svSaved.stu; svSaved = null;
   ctxMemo = {}; questionCache = {};
   document.body.classList.remove('sv-on');
-  document.getElementById('svBtn').innerHTML = '<span class="t-lg">学生の立場で見る</span><span class="t-sm">学生</span>';
+  document.getElementById('svBtn').innerHTML = '<span class="t-lg">学生の立場で見る</span><span class="t-sm">学生で見る</span>';
   document.getElementById('svBar').hidden = true;
   document.getElementById('userRole').textContent = '教員';
   liveCheck();
@@ -2065,6 +2085,7 @@ document.addEventListener('click', e => { const w = document.getElementById('svW
 function goHome() { showPage(isTeacher ? 'exam' : 'karte'); }
 function showPage(id, btn) {
   window.scrollTo(0, 0);   // 画面を切り替えたら一番上から
+  document.body.classList.remove('adm-open');   // スマホ：選んだら「管理・その他」を閉じる
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const pg = document.getElementById('page-' + id);
