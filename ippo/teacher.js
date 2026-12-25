@@ -63,7 +63,7 @@ async function reloadLogs() { const t = Date.now(); LOGALL = (await get('ippo/lo
 
 // 12/01 運営者「一目で全体を把握するもの」と「1人を詳しく見るもの」の2つに＝全体・学生ごと＋課題・登録した学生・設定。
 // 古い入口（全体の地図 map・取り組み act・伸び gain）のハッシュで来たら全体へ。
-const TT = ['all', 'stu', 'task', 'mem', 'cfg'];
+const TT = ['all', 'stu', 'task', 'docs', 'mem', 'cfg'];
 const cur = () => { const t = location.hash.replace('#', '').split('/')[0]; return TT.indexOf(t) >= 0 ? t : 'all'; };
 const hashU = () => location.hash.replace('#', '').split('/')[1] || '';
 // 課題と設定は書きかけを消さないよう描き直さない
@@ -76,7 +76,7 @@ function route() {
   const t = cur();
   if (location.hash && location.hash.replace('#', '').split('/')[0] !== t) { history.replaceState(null, '', '#' + t); }
   TT.forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
-  ({ all: renderAll, stu: renderStu, task: renderTask, mem: renderMem, cfg: renderCfg })[t]();
+  ({ all: renderAll, stu: renderStu, task: renderTask, docs: renderDocs, mem: renderMem, cfg: renderCfg })[t]();
   renderFacts();
   $('#main').scrollTop = 0;
 }
@@ -106,7 +106,7 @@ function renderFacts() {
   const t = cur();
   const v = (k, label, em, cls, icn) => `<button class="v top1${t === k ? ' on' : ''}" data-t="${k}">${ic(icn)}<span>${label}</span>${em ? `<em class="${cls || ''}">${em}</em>` : ''}</button>`;
   $('#tabs').innerHTML = '<h3>学生を見る</h3>' + v('all', '全体', aq ? '質問' + aq : '', 'hot', 'map') + v('stu', '学生ごと', '', '', 'chart')
-    + '<h3>動かす</h3>' + v('task', '課題', dr ? 'AI' + dr : '', '', 'target') + v('mem', '登録した学生', ap ? '待ち' + ap : '', 'hot', 'users') + v('cfg', '設定', '', '', 'gear');
+    + '<h3>動かす</h3>' + v('task', '課題', dr ? 'AI' + dr : '', '', 'target') + v('docs', '配布資料', '', '', 'file') + v('mem', '登録した学生', ap ? '待ち' + ap : '', 'hot', 'users') + v('cfg', '設定', '', '', 'gear');
 }
 
 // ===== 全体の地図（学生×一歩ずつの回） =====
@@ -396,6 +396,47 @@ async function drawTask() {
     alert('送りました');
     drawTask();
   };
+}
+
+// ===== 配布資料（学生の画面の「配布資料」に出る） =====
+let TDOCS = {};
+const DOC_MAX = 7 * 1048576;  // DBの1つの値は10MBまで＝base64で1.33倍になる
+async function renderDocs() {
+  const box = $('#tab-docs');
+  if (!renderDocs.on) { renderDocs.on = 1; box.addEventListener('click', docTap); }
+  box.innerHTML = phead('file', '動かす', '配布資料', '載せるとすぐ、登録した学生の画面に出ます。', '') + `<div class="card"><h3>資料を載せる</h3>
+    <div class="row"><input type="file" id="dF" accept="application/pdf,.pdf" aria-label="PDFを選ぶ"></div>
+    <div class="row"><label>題 <input id="dT" maxlength="60" placeholder="例：冬休みの課題"></label><label>ひとこと（なくてもよい） <input id="dN" maxlength="100"></label></div>
+    <div class="row"><button class="btn" id="dGo">載せる</button><span class="mut">PDFだけ・1つ7MBまで</span></div></div><h2>載せている資料</h2><div id="dL"><p class="mut">読み込み中…</p></div>`;
+  $('#dF').onchange = () => { const f = $('#dF').files[0]; if (f && !$('#dT').value.trim()) $('#dT').value = f.name.replace(/\.pdf$/i, '').slice(0, 60); };
+  $('#dGo').onclick = docAdd;
+  await docList();
+}
+async function docList() {
+  try { TDOCS = (await get('ippo/docs')) || {}; } catch (e) { $('#dL').innerHTML = '<p>読み込めませんでした：' + esc(e.message) + '</p>'; return; }
+  const L = docSort(TDOCS);
+  $('#dL').innerHTML = L.length ? L.map(d => docRow(d, `<button class="btn sub sm" data-ddel="${d.id}">消す</button>`)).join('') : '<p class="mut">まだありません。</p>';
+}
+async function docAdd() {
+  const f = $('#dF').files[0], t = $('#dT').value.trim(), note = $('#dN').value.trim(), g = $('#dGo');
+  if (!f) return alert('PDFを選んでください');
+  if (!t) return alert('題を入れてください');
+  if (f.size > DOC_MAX) return alert('7MBより大きいので載せられません（' + docSize(f.size) + '）');
+  g.disabled = true; g.textContent = '載せています…';
+  try {
+    const s = await new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ng(new Error('ファイルを読めません')); r.readAsDataURL(f); });
+    if (atob(s.slice(0, 8)).slice(0, 4) !== '%PDF') throw new Error('PDFではないファイルです');
+    const id = db.ref('ippo/docs').push().key, d = { t, name: f.name, size: f.size, at: TS };
+    if (note) d.note = note;
+    await db.ref().update({ ['ippo/docfile/' + id]: s, ['ippo/docs/' + id]: d });
+    await renderDocs();
+  } catch (e) { alert('載せられませんでした：' + e.message); g.disabled = false; g.textContent = '載せる'; }
+}
+async function docTap(e) {
+  const b = e.target.closest('[data-ddel]'); if (!b) return docClick(e, TDOCS);
+  const id = b.dataset.ddel;
+  if (!confirm(`「${TDOCS[id].t}」を消しますか？学生の画面からも消えます。`)) return;
+  try { await db.ref().update({ ['ippo/docs/' + id]: null, ['ippo/docfile/' + id]: null }); await docList(); } catch (x) { alert('消せませんでした：' + x.message); }
 }
 
 // ===== 設定 =====

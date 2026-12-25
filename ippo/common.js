@@ -370,6 +370,7 @@ const kqIn5 = id => !!KQ.years && KQ.years.map(String).indexOf(String(id).split(
 // 過去問の中の切り替え（解く／地図・一覧）
 // 絵（SVG・線画）。絵文字は端末によって化けるので使わない（11/27）
 const IC = {
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   check: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 3h6v3H9z"/><path d="M8 13l3 3 5-6"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
@@ -397,6 +398,35 @@ const IC = {
 const ringHtml = (p, top, bot) => `<div class="pring"><span class="ring" style="--p:${p}"><b class="num">${p}<small>%</small></b></span><span>${top}${bot ? '<br>' + bot : ''}</span></div>`;
 const phead = (icon, kick, title, lead, side, slim) => `<header class="phero${slim ? ' slim' : ''}"><span class="pic">${ic(icon)}</span><div class="ptx">${kick ? `<span class="kick">${kick}</span>` : ''}<h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${side || ''}</header>`;
 const ic = (k, c) => `<svg class="ic${c ? ' ' + c : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
+// ===== 配布資料（12-25運営者「配布資料とかすべてを掲示していける場所」）=====
+// 一覧＝ippo/docs/<id> {t 題, note, name ファイル名, size, at}・中身＝ippo/docfile/<id>（PDFの base64）。
+// 模試の結果なども入るので、この公開リポジトリにはPDFを置かない。読めるのは参加者と先生だけ・中身は開いた時だけ読む
+const DOCURL = {};
+const docSort = D => Object.entries(D || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.at || 0) - (a.at || 0));
+const docSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round((n || 0) / 1024)) + 'KB';
+async function docUrl(id) {
+  if (DOCURL[id]) return DOCURL[id];
+  const s = await get('ippo/docfile/' + id);
+  if (!s) throw new Error('資料が見つかりません');
+  const b = atob(s), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return DOCURL[id] = URL.createObjectURL(new Blob([u], { type: 'application/pdf' }));
+}
+const docRow = (d, extra) => `<div class="card docr"><span class="dic">${ic('file')}</span><div class="dtx"><b>${esc(d.t)}</b>${d.note ? `<span>${esc(d.note)}</span>` : ''}<span class="mut">${md(d.at)} 掲示・PDF ${docSize(d.size)}</span><span class="derr" hidden></span></div><div class="dbt"><button class="btn sm" data-dopen="${d.id}">開く</button><button class="btn sub sm" data-ddl="${d.id}">保存</button>${extra || ''}</div></div>`;
+// 開く＝新しい窓を押した瞬間に開けておく（読み込んだ後だとスマホが窓を止める）
+async function docClick(e, D) {
+  const b = e.target.closest('[data-dopen],[data-ddl]'); if (!b) return;
+  const id = b.dataset.dopen || b.dataset.ddl, d = D[id], er = b.closest('.docr').querySelector('.derr'), tx = b.textContent;
+  const w = b.dataset.dopen ? window.open('', '_blank') : null;
+  if (w) w.document.write('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><p style="font-family:sans-serif;padding:20px">読み込み中…</p>');
+  b.disabled = true; b.textContent = '読み込み中'; er.hidden = true;
+  try {
+    const u = await docUrl(id);
+    if (w) w.location.replace(u);
+    else { const a = document.createElement('a'); a.href = u; a.download = d.name || d.t + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+  } catch (x) { if (w) w.close(); er.textContent = '開けませんでした。電波のよい所でもう一度押してください。'; er.hidden = false; }
+  b.disabled = false; b.textContent = tx;
+}
 const kqSwitch = cur => `<div class="ksw"><a href="#drill" class="${cur === 'drill' ? 'on' : ''}">${ic('pen')}問題を解く</a><a href="#kq" class="${cur === 'kq' ? 'on' : ''}">${ic('quiz')}一覧から選ぶ（過去5年）</a></div>`;
 async function kqGet(id) { const [y, n] = id.split('-'); const qs = await kqYear(y); return qs.find(q => String(q.n) === String(n)) || null; }
 // 過去問の解説：はじめの全体の解説（ippo/kxs）だけ出す。選択肢ごとの解説（ippo/kx の全文）は先生が公開するまで出さない

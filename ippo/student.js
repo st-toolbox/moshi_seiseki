@@ -3,7 +3,8 @@
 // 一歩ずつの回は ippo/content/<回> のHTMLを iframe(srcdoc) で開く。ページの中の記録（gtag）は postMessage でここへ来て ippo/log/<uid> に足す。
 let UID = null, ME = null, TEACHER = false, META = null, INDEX = null, LOGS = {}, CONFIG = {}, ASSIGN = {}, CUR = null;
 const PAGE_CACHE = {};
-const TABS = ['home', 'ippo', 'drill', 'kq', 'paper', 'reg', 'quiz', 'rec'];
+let DOCS = {};
+const TABS = ['home', 'docs', 'ippo', 'drill', 'kq', 'paper', 'reg', 'quiz', 'rec'];
 
 // ===== ログインと参加 =====
 inAppNote($('#inappNote'));
@@ -68,6 +69,8 @@ async function enter() {
     CONFIG = cfg || {}; ASSIGN = as || {}; LOGS = lg || {};
   } catch (e) { $('#tab-home').innerHTML = '<p>読み込めませんでした：' + esc(e.message) + '</p>'; return; }
   db.ref('ippo/assign/' + UID).on('value', s => { ASSIGN = s.val() || {}; if (curTab() === 'home') renderHome(); });
+  db.ref('ippo/docs').on('value', s => { DOCS = s.val() || {}; renderSide(); if (curTab() === 'docs') renderDocs(); }, () => {});
+  $('#tab-docs').addEventListener('click', e => docClick(e, DOCS));
   // 先生に質問（先生が学生の画面を見る時は出さない）
   if (!TEACHER) {
     putSum(true);
@@ -125,7 +128,7 @@ function route() {
   const t = curTab();
   TABS.forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
   ({ kq: 'kq', drill: 'kq', quiz: 'quiz', paper: 'paper', reg: 'paper' })[t] ? tStart(t) : (T.page && !META.P[T.page] && tStop());
-  ({ home: renderHome, ippo: renderIppo, drill: renderDrill, kq: renderKq, paper: renderPaper, reg: renderReg, quiz: renderQuiz, rec: renderRec })[t]();
+  ({ home: renderHome, docs: renderDocs, ippo: renderIppo, drill: renderDrill, kq: renderKq, paper: renderPaper, reg: renderReg, quiz: renderQuiz, rec: renderRec })[t]();
   renderSide(); renderFacts();
   $('#main').scrollTop = 0; window.scrollTo(0, 0);
 }
@@ -151,7 +154,8 @@ function renderSide() {
   const asOpen = Object.values(ASSIGN || {}).filter(a => { const p = asgProg(a, R, LOGS); return !p.done && !p.wait; }).length;
   const v = (h, label, em, on, cls, icn) => `<button class="v${icn ? ' top1' : ''}${on ? ' on' : ''}" data-h="${h}">${icn ? ic(icn) : ''}<span>${label}</span>${em != null ? `<em class="${cls || ''}">${em}</em>` : ''}</button>`;
   const rS = setList(CONFIG)[0], rs = rS ? { n: setProg(rS, LOGS).n, t: rS.ids.length } : null;
-  let h = '<h3>はじめに</h3>' + v('home', 'ホーム', asOpen ? '課題' + asOpen : null, tab === 'home', asOpen ? 'hot' : '', 'home');
+  let h = '<h3>はじめに</h3>' + v('home', 'ホーム', asOpen ? '課題' + asOpen : null, tab === 'home', asOpen ? 'hot' : '', 'home')
+    + v('docs', '配布資料', Object.keys(DOCS).length || null, tab === 'docs', '', 'file');
   h += '<h3>学ぶ</h3>'
     + v('ippo', '基礎学習', R.pagesDone + '/' + META.order.length, tab === 'ippo' && !sub, '', 'book')
     + v('drill', '過去問', drSaved() ? '続き' : R.nKq ? R.nKq + '問' : null, tab === 'drill' || tab === 'kq', drSaved() ? 'hot' : '', 'pen')
@@ -789,6 +793,12 @@ function rankHtml() {
 }
 
 // ===== 記録・分析 =====
+// ===== 配布資料 =====
+function renderDocs() {
+  const L = docSort(DOCS);
+  $('#tab-docs').innerHTML = phead('file', 'はじめに', '配布資料', '授業や課題で配った紙を、いつでも開けます。', '')
+    + (L.length ? L.map(d => docRow(d)).join('') : '<p class="mut">まだ資料はありません。</p>');
+}
 function renderRec() {
   if (!SEC.ready && !renderRec.wait) { renderRec.wait = 1; kqEvery().then(() => { renderRec.wait = 0; if (curTab() === 'rec') renderRec(); }).catch(() => { renderRec.wait = 0; }); }
   const R = summarize(LOGS, META);

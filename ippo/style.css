@@ -1024,3 +1024,12 @@ td.q1,i.q1{background:#f0b6ac}td.q2,i.q2{background:#fadfd9}td.q3,i.q3{backgroun
 /* 先生の画面の見直し（2026-12-25） */
 .y3{margin:0 0 10px;font-size:14px}.y3 b{font-size:17px}
 .mlist td.r{text-align:right}
+/* 配布資料（12-25） */
+.docr{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.docr .dic .ic{width:26px;height:26px;color:var(--sub)}
+.docr .dtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.docr .derr{color:#b42318}
+.docr .dbt{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:640px){.docr{flex-wrap:wrap}.docr .dbt{width:100%}.docr .dbt .btn{flex:1;min-height:44px;justify-content:center;text-align:center}}
+@media (max-width:820px){body:not(.tch) .side .v.top1{min-width:46px;padding-left:1px;padding-right:1px}}
+#tab-docs input[type=file]{width:100%;max-width:100%;box-sizing:border-box}
