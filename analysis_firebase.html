@@ -252,7 +252,7 @@ tbody tr:hover td{background:var(--g1);}
 .print-btn:hover{background:var(--g1);border-color:var(--g4);box-shadow:0 2px 4px rgba(0,0,0,0.12);}
 .print-btn:active{box-shadow:inset 0 1px 2px rgba(0,0,0,0.1);transform:translateY(1px);}
 
-/* 節別の弱点・復習リスト */
+/* 節別の弱点 */
 .sec-notice{background:var(--warn-bg);color:var(--warn);border:1px solid #fcd34d;border-radius:var(--rs);padding:8px 12px;font-size:12px;margin-bottom:10px;}
 .sec-summary{font-size:13px;color:var(--g5);margin:0 0 8px;}
 .sec-summary b{font-size:15px;}
@@ -269,24 +269,7 @@ tbody tr:hover td{background:var(--g1);}
 .sec-p.c-ok{color:var(--ok);font-weight:700;}
 .sec-p.c-warn{color:var(--warn);font-weight:700;}
 .sec-p.c-ng{color:var(--ng);font-weight:700;}
-.rv-sec{border:1px solid var(--g2);border-radius:var(--r);background:#fff;padding:12px 14px;margin-bottom:12px;}
-.rv-sec-hd{display:flex;align-items:flex-start;gap:10px;border-bottom:2px solid var(--g2);padding-bottom:8px;margin-bottom:6px;}
-.rv-no{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;}
-.rv-sec-name{flex:1;font-size:14px;}
 .rv-sec-g{font-size:11px;color:var(--g4);}
-.rv-sec-meta{font-size:11px;color:var(--g4);text-align:right;white-space:nowrap;}
-.rv-h{font-size:11px;font-weight:700;color:var(--g4);letter-spacing:.05em;margin:10px 0 4px;}
-.rv-item{border-left:3px solid var(--ng);padding:6px 10px;margin:6px 0;background:var(--g1);border-radius:0 var(--rs) var(--rs) 0;}
-.rv-item.rv-kq{border-left-color:var(--accent);background:var(--accent-bg);}
-.rv-src{font-size:11px;font-weight:700;color:var(--g4);margin-bottom:3px;display:flex;gap:10px;flex-wrap:wrap;}
-.rv-rate{font-weight:600;color:var(--accent);}
-.rv-text{font-size:12.5px;line-height:1.65;white-space:pre-wrap;}
-.rv-none{color:var(--g4);}
-.rv-opts{font-size:12px;line-height:1.6;margin-top:4px;padding-left:6px;}
-.rv-choices{border-top:1px dashed var(--g3);padding-top:3px;}
-.rv-ans{font-size:12px;margin-top:5px;display:flex;gap:16px;}
-.rv-my{color:var(--ng);}
-.rv-foot{font-size:11px;color:var(--g4);margin-top:4px;}
 
 @media print {
   @page{size:A4 landscape;margin:10mm 12mm;}
@@ -356,16 +339,11 @@ tbody tr:hover td{background:var(--g1);}
   body.print-resp-detail .resp-correct{color:#000!important;font-weight:700!important;}
   body.print-resp-detail .resp-wrong{color:#000!important;font-weight:400!important;}
 
-  /* 節別の弱点・復習リスト 印刷 */
+  /* 節別の弱点 印刷 */
   .sec-tbl{font-size:8.5pt!important;}
   .sec-tbl th,.sec-tbl td{padding:1.2mm 2mm!important;}
   .sec-tbl tr{break-inside:avoid;}
   .sec-notice{display:none!important;}
-  .rv-sec{border:0.5pt solid #999;border-radius:2pt;padding:3mm 4mm;margin-bottom:3mm;}
-  .rv-sec-hd{break-after:avoid;}
-  .rv-item{break-inside:avoid;background:#fff!important;border-left-width:2pt;}
-  .rv-text,.rv-opts,.rv-ans{font-size:9pt!important;}
-  .rv-src{font-size:8pt!important;}
   /* 全学生印刷モード */
   body.print-all-students .page.active{display:none!important;}
   body.print-all-students .student-print-page{display:block!important;}
@@ -433,10 +411,11 @@ body{background:var(--g1);color:var(--g5);-webkit-font-smoothing:antialiased;}
 .nav-legacy summary span{letter-spacing:.04em;font-weight:400;color:var(--g3);margin-left:auto;margin-right:8px;}
 .nav-legacy .nav-item{font-size:12.5px;padding:6px 10px;}
 .nav-admin{margin-top:14px;border-top:1px solid var(--line);}
-.adm-tg{display:none!important;}
 /* 学生だけ（教員が「学生の立場で見る」ときも出す） */
 .student-only{display:none!important;}
 body.is-student .student-only,body.sv-on .student-only{display:flex!important;}
+/* 過去問対策アプリへの行き来は2年生の学生の画面だけ（12-25運営者） */
+.sidebar .nav-item.only-2nen{display:none!important;} body.g2.is-student .sidebar .only-2nen,body.g2.sv-on .sidebar .only-2nen{display:flex!important;}
 a.nav-item{text-decoration:none;}
 /* サイドバーのカテゴリー見出し：項目と見分けがつくように（濃い字・左の色の印・上に区切り線） */
 .sidebar .nav-section-label,.nav-legacy summary{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--g5);padding:9px 10px 6px;margin:12px 0 2px;border-top:1px solid var(--line);display:flex;align-items:center;gap:7px;}
@@ -451,7 +430,7 @@ a.nav-item{text-decoration:none;}
 thead th{border-bottom:1px solid var(--g5);}
 
 /* ===== 新ページ共通 ===== */
-#page-exam,#page-roster,#page-karte,#page-drill{padding:36px 44px 64px;max-width:1400px;}
+#page-exam,#page-roster,#page-karte{padding:36px 44px 64px;max-width:1400px;}
 .v2-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--g5);margin-bottom:30px;}
 .v2-kicker{font-size:11px;letter-spacing:.18em;color:var(--g4);font-weight:600;margin-bottom:8px;}
 .v2-title{font-size:26px;font-weight:600;letter-spacing:.02em;line-height:1.25;text-wrap:balance;}
@@ -641,24 +620,13 @@ thead th{border-bottom:1px solid var(--g5);}
 .ka-gap-l li{padding-left:14px;position:relative;}
 .ka-gap-l li::before{content:"";position:absolute;left:0;top:.7em;width:6px;height:1px;background:var(--g5);}
 .ka-gap-l b{font-family:'DM Mono',monospace;font-weight:500;font-size:15px;}
-.ka-review .rv-sec{border:none;border-top:1px solid var(--g5);border-radius:0;background:none;padding:16px 0 8px;margin:0 0 14px;}
-.ka-review .rv-sec-hd{border-bottom:none;padding-bottom:4px;align-items:baseline;}
-.ka-review .rv-no{width:auto;height:auto;border-radius:0;background:none;color:var(--g5);font-family:'DM Mono',monospace;font-size:20px;font-weight:500;display:block;}
-.ka-review .rv-h{letter-spacing:.12em;}
-.ka-review .rv-item{background:var(--g1);border-left:2px solid var(--ng);border-radius:0;}
-.dr-star .rv-src{align-items:baseline;} .dr-star .rv-src .rv-no{font-size:12px;display:inline;color:var(--g4);}
-.dr-star .rv-src .star{margin-right:-6px;}
-.dr-sec{font-size:11.5px;color:var(--g4);margin-bottom:4px;}
-.ka-review .rv-item.rv-kq{background:var(--paper);border:1px solid var(--line);border-left:2px solid var(--accent);}
-.ka-review .rv-rate{color:var(--accent);}
-.ka-review .rv-my{color:var(--ng);}
 .star{color:var(--ng);font-weight:600;}
 .sec-tbl th{border-bottom:1px solid var(--g5);}
 
 @media (max-width:900px){
   .ex-top{grid-template-columns:minmax(0,1fr);gap:24px;}   /* 1frだと中の図(min-width:820px)に列が引き伸ばされ、.mainのoverflow-x:hiddenで切れて横スクロールできない */
   .ex-top>*{min-width:0;}
-  #page-exam,#page-roster,#page-karte,#page-drill{padding:24px 16px 48px;}
+  #page-exam,#page-roster,#page-karte{padding:24px 16px 48px;}
   .figs{grid-template-columns:repeat(2,minmax(0,1fr));}
   .fig+.fig{border-left:none;padding-left:0;}
   .cats,.ka-top,.sm-cols{grid-template-columns:1fr;}
@@ -681,12 +649,6 @@ thead th{border-bottom:1px solid var(--g5);}
   .sidebar .nav-section-label,.sidebar .nav-legacy{display:none!important;}
   .sidebar .nav-admin{display:contents;}   /* 管理もスマホから開ける（見出しだけ消して同じ列に並べる） */
   .sidebar .nav-admin .nav-item{color:var(--g4);font-size:12px;padding:5px 10px;}
-  /* 管理はスマホでは「管理 ▾」にたたむ（教員のメニューが画面を埋めないように） */
-  .sidebar .adm-tg{display:inline-flex!important;align-items:center;gap:4px;border:1px dashed var(--g3);border-radius:var(--rs);}
-  body:not(.adm-open) .sidebar .nav-admin .nav-item:not(.adm-tg){display:none;}
-  body.adm-open .adm-ar{display:inline-block;transform:rotate(180deg);}
-  body.adm-open .sidebar .nav-admin{display:flex;flex-wrap:wrap;gap:4px;width:100%;padding:6px 0 0;border-top:1px dotted var(--line);margin-top:2px;}
-  body.adm-open .sidebar .adm-tg{order:-1;}
   .sidebar .top-sel{width:100%!important;margin:0!important;}
   .sidebar #sidebarStudentWrap{width:100%;}
   .sidebar .nav-item{width:auto;padding:6px 8px;}
@@ -720,7 +682,7 @@ thead th{border-bottom:1px solid var(--g5);}
 
 @media print{
   .v2-ctrl,.linkbtn{display:none!important;}
-  #page-exam,#page-roster,#page-karte,#page-drill{padding:0!important;max-width:none!important;}
+  #page-exam,#page-roster,#page-karte{padding:0!important;max-width:none!important;}
   .v2-head{margin-bottom:5mm!important;padding-bottom:3mm!important;}
   .v2-title{font-size:15pt!important;}
   .v2-block{margin-bottom:7mm!important;}
@@ -734,7 +696,6 @@ thead th{border-bottom:1px solid var(--g5);}
   .ka-gap-v{font-size:26pt!important;}
   .ka-top{margin-bottom:7mm!important;}
   .ka-score,.ka-gap{padding-top:4mm!important;padding-bottom:4mm!important;}
-  .ka-review{page-break-before:always;}
   .v2-tbl{font-size:8.5pt!important;}
   .v2-tbl th,.v2-tbl td{padding:1.3mm 2mm!important;}
   .v2-tbl tr{break-inside:avoid;}
@@ -906,7 +867,6 @@ body.sm-measuring .ka-histp .hs-tbl th.ex-h{font-size:6.5pt;}
 body.sm-measuring .ka-histp .v2-cap{font-size:7pt;margin-top:1.5mm;}
 .hs-tbl .hs-d.dn{color:var(--ng);} .hs-tbl .hs-d.up{color:var(--ok);}
 .cat-tr tr.grp-row td{font-size:10.5px;letter-spacing:.14em;color:var(--g4);padding-top:14px;border-bottom:1px solid var(--g5);}
-@media print{ .ka-review{page-break-before:auto!important;} }
 .pg-sel{font:inherit;font-size:12.5px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--g5);max-width:280px;}
 .pg-nosel #examSel,.pg-nosel #sidebarStudentWrap,.pg-v2.is-stu .nav-target{display:none!important;}
 .ka-parts b.up{color:var(--ok);}
@@ -1015,25 +975,50 @@ body:not(.pg-allpr) .pr-all{display:none!important;}
 .exq-no{font-size:12.5px;color:var(--g4);}
 .exq .exw-meta{grid-column:2 / 4;}
 .exq .exw-p{font-size:16px;}
-/* スマホの上のメニュー：1段目＝よく使う画面を同じ幅のボタンで、2段目＝学年と「管理・その他」。残りは開いた時だけ2列で出す */
+/* メニュー（12-25 Codexと作り直し）：ふだん見る画面と、模試の前後にする作業を分ける。
+   PC＝左に見出しごと全部。スマホ＝下に固定したバー、作業は「準備・管理」の1画面に全部並べる（開閉はしない） */
+.sidebar .nav-item{display:flex;align-items:center;min-height:36px;color:var(--g5)!important;}
+.sidebar .nav-item.active{background:var(--g5)!important;color:#fff!important;box-shadow:none;border-radius:4px;}
+.sidebar .nav-item.m-only,.nat-tg.m-only{display:none;}
+.nav-item .m-t{display:none;}
+.v2-ctrl .lb{white-space:nowrap;}
+.pp h2{font-size:14px;font-weight:600;margin:24px 0 10px;}
+.pp-g{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:640px;}
+.pp-b{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 6px;font:inherit;font-size:14px;font-weight:500;color:var(--g5);background:var(--paper);border:1px solid var(--g3);border-radius:var(--rs);text-decoration:none;white-space:nowrap;cursor:pointer;}
+.pp-b.main{grid-column:1/-1;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+.pp-b .nav-badge{margin:0;}
 @media screen and (max-width:760px){
-  .sidebar{gap:8px 6px;}
-  .sidebar .nav-item,.sidebar .nav-admin .nav-item{order:1;flex:1 0 calc(25% - 5px);min-width:0;width:auto;min-height:44px;justify-content:center;text-align:center;padding:4px 2px;font-size:13px;white-space:nowrap;color:var(--g5)!important;background:var(--paper)!important;border:1px solid var(--g3)!important;border-radius:var(--rs);}
-  .sidebar .nav-item.active,.sidebar .nav-admin .nav-item.active{background:var(--g5)!important;color:#fff!important;border-color:var(--g5)!important;box-shadow:none;border-radius:var(--rs);}
-  body.is-student .sidebar .nav-item,body.sv-on .sidebar .nav-item{flex-basis:calc(50% - 3px);}
-  .sidebar .nav-gk{order:2;flex:1 1 0;flex-wrap:nowrap!important;gap:0!important;padding:0!important;}
-  .sidebar .gakunen-filter-btn{flex:1 1 0;min-height:40px;padding:0;font-size:13px;border:1px solid var(--g3);border-radius:0;color:var(--g5);}
+  body{padding-bottom:calc(60px + env(safe-area-inset-bottom));}
+  .sidebar{display:block;padding:8px 12px;}
+  body.is-student .sidebar,body.sv-on .sidebar{padding:0;border:none;}
+  .sidebar .nav-gk{flex-wrap:nowrap!important;gap:0!important;padding:0!important;}
+  .sidebar .gakunen-filter-btn{flex:1 1 0;min-height:44px;padding:0;font-size:14px;border:1px solid var(--g3);border-radius:0;color:var(--g5);}
   .sidebar .gakunen-filter-btn+.gakunen-filter-btn{border-left:none;}
   .sidebar .gakunen-filter-btn:first-child{border-radius:var(--rs) 0 0 var(--rs);} .sidebar .gakunen-filter-btn:last-child{border-radius:0 var(--rs) var(--rs) 0;}
   .sidebar .gakunen-filter-btn.active{color:#fff;border-color:var(--g5);}
-  .sidebar .nav-admin,body.adm-open .sidebar .nav-admin{display:contents;}
-  .sidebar .nav-admin .adm-tg,body.adm-open .sidebar .nav-admin .adm-tg{order:3;flex:0 0 auto;min-height:40px;padding:0 12px;gap:6px;}
-  body.adm-open .sidebar .adm-tg{background:var(--g2)!important;}
-  body:not(.adm-open) .sidebar:has(.nav-admin .nav-item.active,.nav-x.active) .adm-tg{background:var(--g5)!important;color:#fff!important;}
-  body:not(.is-student):not(.sv-on) .sidebar .nav-x,.sidebar .nav-admin .nav-item:not(.adm-tg){order:4;flex:0 0 calc(50% - 3px);justify-content:flex-start;text-align:left;padding:4px 10px;font-size:12px;min-height:42px;}
-  body:not(.is-student):not(.sv-on):not(.adm-open) .sidebar .nav-x{display:none!important;}
-  .sidebar .nat-tg.nav-x{justify-content:space-between!important;border:1px solid var(--g3);border-radius:var(--rs);color:var(--g5);}
-  body:not(.is-student):not(.sv-on) .topbar .role-badge{display:none;}
+  .sidebar .nav-work,.sidebar .nat-tg{display:none!important;}
+  .sidebar .nav-main{position:fixed;z-index:290;left:0;right:0;bottom:0;display:flex;background:var(--paper);border-top:1px solid var(--g3);padding-bottom:env(safe-area-inset-bottom);}
+  .sidebar .nav-main .nav-item{position:relative;display:flex;flex:1 1 0;min-width:0;width:auto;height:60px;margin:0;padding:0;justify-content:center;font-size:13px;white-space:nowrap;border-radius:0;transition:none;}
+  .nav-main .m-t{display:inline;} .nav-main .p-t{display:none;}
+  .sidebar .nav-main .nav-badge{position:absolute;top:5px;right:4px;margin:0;}
+  .topbar .role-badge{display:none;}
+  .pr-btn,.sv-btn{min-height:44px;padding:0 12px;}
+  /* 画面の頭：題は1行だけ（模試名・学生名は下の選択欄に出ている）。選択欄と切り替えは横いっぱい */
+  #page-exam,#page-roster,#page-karte{padding-top:16px;}
+  #page-exam .v2-head,#page-karte .v2-head{padding-bottom:14px;margin-bottom:12px;gap:10px;}
+  #page-exam .v2-title,#page-exam .v2-sub,#page-karte .v2-title,#page-karte .v2-sub,#page-roster .v2-kicker{display:none;}
+  #page-exam .v2-kicker,#page-karte .v2-kicker{font-size:20px;letter-spacing:.02em;color:var(--g5);margin:0;}
+  #page-exam .v2-head,#page-karte .v2-head{flex-direction:column;align-items:stretch;}
+  .page .v2-ctrl{width:100%;align-items:stretch;gap:8px;}
+  .page .v2-ctrl label{display:flex;flex-wrap:wrap;gap:6px 8px;width:100%;}
+  .page .v2-ctrl .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .page .v2-ctrl .lb.on{position:static;width:100%;height:auto;clip-path:none;font-size:12.5px;}
+  .page .v2-ctrl .pg-sel{width:100%;max-width:none;min-height:44px;font-size:16px;}
+  .page .v2-ctrl .seg{display:flex;width:100%;}
+  .page .v2-ctrl .seg button{flex:1 1 0;min-height:44px;padding:0;font-size:14px;color:var(--g5);}
+  .page .v2-ctrl .seg button.active{color:#fff;}
+  .page .nat-tg.m-only{display:flex;min-height:44px;margin:0;font-size:13.5px;}
+  .sv-on .page .nat-tg.m-only{display:none!important;}
 }
 /* 解答一覧（弱点と切り替え）。印刷と印刷の測りではいつも弱点の側を出す */
 .ka-list{display:none;}
@@ -1316,7 +1301,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
     <span class="role-badge" id="userRole">教員</span>
   </div>
   <div class="sv" id="svWrap" style="display:none;">
-    <button class="sv-btn" id="svBtn" onclick="svToggle()"><span class="t-lg">学生の立場で見る</span><span class="t-sm">学生で見る</span></button>
+    <button class="sv-btn" id="svBtn" onclick="svToggle()"><span class="t-lg">学生の立場で見る</span><span class="t-sm">学生表示</span></button>
     <div class="sv-pop" id="svPop" hidden>
       <div class="sv-pop-h">どの学生の画面を見るか</div>
       <select id="svSel" size="12" onchange="svEnter(this.value)"></select>
@@ -1333,7 +1318,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
 <div class="layout" id="mainLayout" style="display:none;">
   <!-- SIDEBAR -->
   <nav class="sidebar">
-    <div class="nav-section-label nav-target">対象</div>
+    <div class="nav-section-label nav-target teacher-only">学年</div>
     <div class="teacher-only nav-gk" style="display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 8px;">
       <button class="gakunen-filter-btn" data-val="全員" onclick="onGakunenFilterChange('全員')">全員</button>
       <button class="gakunen-filter-btn active" data-val="3年" onclick="onGakunenFilterChange('3年')">3年</button>
@@ -1343,38 +1328,54 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
     <div id="sidebarStudentWrap" style="display:none;">
       <select class="top-sel" id="sidebarStudentSel" onchange="onStudentChange()" style="margin:0 8px 4px;width:calc(100% - 16px);font-size:12px;"></select>
     </div>
-    <div class="nav-section-label">見る</div>
-    <button class="nav-item teacher-only" data-page="exam" onclick="showPage('exam',this)">この模試</button>
-    <button class="nav-item teacher-only" data-page="roster" onclick="showPage('roster',this)">全部の模試</button>
-    <button class="nav-item" data-page="karte" id="navKarte" onclick="showPage('karte',this)">学生カルテ</button>
-    <button class="nav-item" data-page="drill" onclick="showPage('drill',this)">復習</button>
-    <a class="nav-item student-only" href="marksheet_firebase.html" target="_blank" rel="noopener noreferrer">マークシート ↗</a>
-    <a class="nav-item nav-x teacher-only" href="kakomon_print.html" target="_blank" rel="noopener noreferrer">過去問プリント ↗</a>
-    <button class="nat-tg nav-x teacher-only" id="natBtn" onclick="setNat(!natOn)" title="外部模試の全国版成績（全国平均・問題ごとの全国正答率）を重ねて表示する"><span>全国<span class="t-lg">データ</span></span><span class="nat-sw" id="natSw">表示しない</span></button>
-    <div class="nav-section-label">読み物</div>
-    <button class="nav-item nav-x" data-page="scope" onclick="showPage('scope',this)">出題範囲</button>
-    <div class="teacher-only nav-admin">
-    <div class="nav-section-label">管理</div>
-    <button class="nav-item adm-tg" id="admTg" onclick="document.body.classList.toggle('adm-open')">管理・その他 <span class="adm-ar">▾</span></button>
+    <div class="nav-main">
+    <div class="nav-section-label">結果を見る</div>
+    <button class="nav-item teacher-only" data-page="exam" onclick="showPage('exam',this)"><span class="p-t">クラスの結果</span><span class="m-t">クラス</span></button>
+    <button class="nav-item teacher-only" data-page="roster" onclick="showPage('roster',this)"><span class="p-t">点数の推移</span><span class="m-t">推移</span></button>
+    <button class="nav-item" data-page="karte" id="navKarte" onclick="showPage('karte',this)"><span class="p-t">学生カルテ</span><span class="m-t">カルテ</span></button>
+    <a class="nav-item student-only" href="marksheet_firebase.html" target="_blank" rel="noopener noreferrer">解答する ↗</a>
+    <a class="nav-item only-2nen" href="ippo/"><span class="p-t">国家試験過去問対策アプリ</span><span class="m-t">過去問対策</span></a>
+    <button class="nav-item student-only" data-page="scope" onclick="showPage('scope',this)">出題範囲</button>
+    <button class="nav-item m-only teacher-only" data-page="prep" onclick="showPage('prep',this)">準備・管理</button>
+    </div>
+    <button class="nat-tg teacher-only" onclick="setNat(!natOn)" title="外部模試の全国版成績（全国平均・問題ごとの全国正答率）を重ねて表示する"><span>全国と比べる</span><span class="nat-sw">オフ</span></button>
+    <div class="teacher-only nav-work">
+    <div class="nav-section-label">模試の前</div>
     <button class="nav-item" data-page="admin_exam" onclick="showPage('admin_exam',this)">模試一覧・計画</button>
-    <button class="nav-item" data-page="data_edit" onclick="showPage('data_edit',this)">模試データ編集</button>
-    <button class="nav-item" data-page="admin_student" onclick="showPage('admin_student',this)">学生リスト編集</button>
-    <button class="nav-item" data-page="responses" onclick="showPage('responses',this)">回答データ</button>
-    <button class="nav-item" data-page="admin_teacher" onclick="showPage('admin_teacher',this)">教員リスト編集</button>
+    <button class="nav-item" data-page="scope" onclick="showPage('scope',this)">出題範囲</button>
     <button class="nav-item" data-page="paper_print" onclick="showPage('paper_print',this)">マークシート印刷</button>
-    <button class="nav-item" data-page="paper_scan" onclick="showPage('paper_scan',this)"><span class="t-lg">マークシート取り込み・許可</span><span class="t-sm">取り込み・許可</span></button>
+    <a class="nav-item" href="kakomon_print.html" target="_blank" rel="noopener noreferrer">過去問プリント ↗</a>
+    <div class="nav-section-label">模試の後</div>
+    <button class="nav-item" data-page="paper_scan" onclick="showPage('paper_scan',this)">取り込み・許可</button>
+    <button class="nav-item" data-page="responses" onclick="showPage('responses',this)">回答データ</button>
+    <button class="nav-item" data-page="data_edit" onclick="showPage('data_edit',this)">模試データ編集</button>
+    <div class="nav-section-label">名簿</div>
+    <button class="nav-item" data-page="admin_student" onclick="showPage('admin_student',this)">学生リスト編集</button>
+    <button class="nav-item" data-page="admin_teacher" onclick="showPage('admin_teacher',this)">教員リスト編集</button>
     </div>
   </nav>
 
   <main class="main">
     <div class="ret-note" id="retNote" hidden></div>
     <div class="live-note" id="liveNote" hidden></div>
+    <!-- 準備・管理（スマホの下のバーから。PCは左メニューに同じ物が並ぶ） -->
+    <div class="page pp teacher-only" id="page-prep">
+      <h1 class="v2-title">準備・管理</h1>
+      <h2>模試の前</h2>
+      <div class="pp-g"><button class="pp-b" data-pp="admin_exam" onclick="showPage('admin_exam')">模試一覧・計画</button><button class="pp-b" data-pp="scope" onclick="showPage('scope')">出題範囲</button><button class="pp-b" data-pp="paper_print" onclick="showPage('paper_print')">マークシート印刷</button><a class="pp-b" href="kakomon_print.html" target="_blank" rel="noopener noreferrer">過去問プリント ↗</a></div>
+      <h2>模試の後</h2>
+      <div class="pp-g"><button class="pp-b main" data-pp="paper_scan" onclick="showPage('paper_scan')">取り込み・許可</button><button class="pp-b" data-pp="responses" onclick="showPage('responses')">回答データ</button><button class="pp-b" data-pp="data_edit" onclick="showPage('data_edit')">模試データ編集</button></div>
+      <h2>名簿</h2>
+      <div class="pp-g"><button class="pp-b" data-pp="admin_student" onclick="showPage('admin_student')">学生リスト編集</button><button class="pp-b" data-pp="admin_teacher" onclick="showPage('admin_teacher')">教員リスト編集</button></div>
+    </div>
+
     <!-- この模試（クラス全体） -->
     <div class="page" id="page-exam">
       <header class="v2-head">
-        <div><div class="v2-kicker">この模試</div><h1 class="v2-title" id="exTitle"></h1><div class="v2-sub" id="exSub"></div></div>
+        <div><div class="v2-kicker">クラスの結果</div><h1 class="v2-title" id="exTitle"></h1><div class="v2-sub" id="exSub"></div></div>
         <div class="v2-ctrl">
-          <label>模試 <select class="pg-sel" id="exExamSel" onchange="pickExam(this.value)"></select></label>
+          <label><span class="lb">模試</span> <select class="pg-sel" id="exExamSel" onchange="pickExam(this.value)"></select></label>
+          <button class="nat-tg m-only teacher-only" onclick="setNat(!natOn)"><span>全国と比べる</span><span class="nat-sw">オフ</span></button>
         </div>
       </header>
       <div id="exBody"></div>
@@ -1383,7 +1384,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
     <!-- 学生一覧 -->
     <div class="page" id="page-roster">
       <header class="v2-head">
-        <div><div class="v2-kicker">全部の模試</div><h1 class="v2-title" id="roTitle"></h1><div class="v2-sub" id="roSub"></div></div>
+        <div><div class="v2-kicker">点数の推移</div><h1 class="v2-title" id="roTitle"></h1><div class="v2-sub" id="roSub"></div></div>
       </header>
       <div id="roBody"></div>
     </div>
@@ -1393,34 +1394,19 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
       <header class="v2-head">
         <div><div class="v2-kicker" id="kaKicker">学生カルテ</div><h1 class="v2-title" id="kaTitle"></h1><div class="v2-sub" id="kaSub"></div></div>
         <div class="v2-ctrl">
-          <label class="teacher-only">学生 <select class="pg-sel" id="kaStuSel" onchange="pickStudent(this.value)"></select></label>
-          <label id="kaExamLbl">模試 <select class="pg-sel" id="kaExamSel" onchange="pickExam(this.value)"></select></label>
-          <label>範囲 <span class="seg" id="kaScopeBtns"><button data-val="exam" class="active" onclick="setKarteScope('exam')">この模試</button><button data-val="all" onclick="setKarteScope('all')">全部の模試</button></span></label>
+          <label class="teacher-only"><span class="lb">学生</span> <select class="pg-sel" id="kaStuSel" onchange="pickStudent(this.value)"></select></label>
+          <label id="kaExamLbl"><span class="lb">模試</span> <select class="pg-sel" id="kaExamSel" onchange="pickExam(this.value)"></select></label>
+          <label><span class="lb">範囲</span> <span class="seg" id="kaScopeBtns"><button data-val="exam" class="active" onclick="setKarteScope('exam')">この模試</button><button data-val="all" onclick="setKarteScope('all')">全部の模試</button></span></label>
         </div>
       </header>
       <div id="kaBody"></div>
     </div>
 
-    <!-- 復習 -->
+    <!-- 出題範囲 -->
     <div class="page" id="page-scope">
       <header class="v2-head"><h1 class="v2-title">出題範囲チェックシート</h1></header>
       <div class="sc-plg" id="scPlg"></div>
       <div id="scBody"></div>
-    </div>
-
-    <div class="page" id="page-drill">
-      <header class="v2-head">
-        <div><div class="v2-kicker" id="drKicker">復習</div><h1 class="v2-title" id="drTitle"></h1><div class="v2-sub" id="drSub"></div></div>
-        <div class="v2-ctrl">
-          <label>表示 <span class="seg" id="drViewBtns"><button data-val="star" class="active" onclick="setDrillView('star')">★の問題</button><button data-val="sec" onclick="setDrillView('sec')">優先する節</button></span></label>
-          <label class="teacher-only">学生 <select class="pg-sel" id="drStuSel" onchange="pickStudent(this.value)"></select></label>
-          <label id="drExamLbl">模試 <select class="pg-sel" id="drExamSel" onchange="pickExam(this.value)"></select></label>
-          <label>範囲 <span class="seg" id="drScopeBtns"><button data-val="exam" class="active" onclick="setDrillScope('exam')">この模試</button><button data-val="all" onclick="setDrillScope('all')">全部の模試</button></span></label>
-          <label id="drStarLbl">★の基準 クラス正答率 <span class="seg" id="drStarBtns"><button data-val="60" class="active" onclick="setDrillStar(60)">60%</button><button data-val="70" onclick="setDrillStar(70)">70%</button><button data-val="80" onclick="setDrillStar(80)">80%</button><button data-val="90" onclick="setDrillStar(90)">90%</button></span> 以上</label>
-          <label id="drKqLbl">国試の類題 <span class="seg" id="drKqBtns"><button data-val="0" onclick="setDrillKq(0)">なし</button><button data-val="1" onclick="setDrillKq(1)">1問</button><button data-val="3" class="active" onclick="setDrillKq(3)">3問</button></span></label>
-        </div>
-      </header>
-      <div id="drBody"></div>
     </div>
 
     <!-- 模試一覧・計画 -->
@@ -1431,7 +1417,7 @@ body.sm-measuring .sm-fit .sm-row>*{white-space:nowrap;}
       </div>
       <div class="card" id="examListCard">
         <div class="card-title">模試一覧</div>
-        <div class="tbl-wrap"><table><thead><tr><th title="チェックした模試を実施日の順に今年度の第1回・第2回…と数える。通算・推移はこの模試だけで出す">今年度</th><th title="外すと、推移・全部の模試の合計・前回比・復習の計算に入らない。その回だけの成績は今までどおり見られる">計算に入れる</th><th>回</th><th>模試名</th><th>実施日</th><th>受付状態</th><th title="非公開の間は、提出した学生にも点・正誤・正答を見せない（DBのルールで止める）">学生への結果</th><th>操作</th></tr></thead><tbody id="adminExamTable"></tbody></table></div>
+        <div class="tbl-wrap"><table><thead><tr><th title="チェックした模試を実施日の順に今年度の第1回・第2回…と数える。通算・推移はこの模試だけで出す">今年度</th><th title="外すと、推移・全部の模試の合計・前回比の計算に入らない。その回だけの成績は今までどおり見られる">計算に入れる</th><th>回</th><th>模試名</th><th>実施日</th><th>受付状態</th><th title="非公開の間は、提出した学生にも点・正誤・正答を見せない（DBのルールで止める）">学生への結果</th><th>操作</th></tr></thead><tbody id="adminExamTable"></tbody></table></div>
       </div>
     </div>
 
@@ -1977,12 +1963,11 @@ function liveCheck() {
   box.innerHTML = parts.join('');
   box.hidden = !parts.length;
   box.querySelectorAll('[data-live]').forEach(b => b.addEventListener('click', () => b.dataset.live === 'reload' ? loadAllData() : showPage('paper_scan')));
-  // メニューにも件数（管理を閉じていても見えるよう「管理」にも付ける）
-  [document.querySelector('.nav-item[data-page="paper_scan"]'), document.getElementById('admTg')].forEach(el => {
-    if (!el) return;
+  // メニューにも件数
+  document.querySelectorAll('.nav-item[data-page="paper_scan"], .nav-item[data-page="prep"], [data-pp="paper_scan"]').forEach(el => {
     let bd = el.querySelector('.nav-badge');
     if (!pend) { if (bd) bd.remove(); return; }
-    if (!bd) { bd = document.createElement('span'); bd.className = 'nav-badge'; el.insertBefore(bd, el.querySelector('.adm-ar')); }
+    if (!bd) { bd = document.createElement('span'); bd.className = 'nav-badge'; el.append(bd); }
     bd.textContent = pend;
   });
 }
@@ -2007,7 +1992,7 @@ function renderRetNote() {
 function renderAll() {
     currentExam = '';
     buildExamSel();
-    { const nk = document.getElementById('navKarte'); if (nk) nk.textContent = isTeacher ? '学生カルテ' : 'わたしのカルテ'; }
+    { const nk = document.getElementById('navKarte'); if (nk) nk.innerHTML = isTeacher ? '<span class="p-t">学生カルテ</span><span class="m-t">カルテ</span>' : '成績'; }
     document.body.classList.toggle('is-stu', !isTeacher);
 
     // サイドバー学生セレクト
@@ -2070,7 +2055,7 @@ function svExit() {
   const stu = svSaved.stu; svSaved = null;
   ctxMemo = {}; questionCache = {};
   document.body.classList.remove('sv-on');
-  document.getElementById('svBtn').innerHTML = '<span class="t-lg">学生の立場で見る</span><span class="t-sm">学生で見る</span>';
+  document.getElementById('svBtn').innerHTML = '<span class="t-lg">学生の立場で見る</span><span class="t-sm">学生表示</span>';
   document.getElementById('svBar').hidden = true;
   document.getElementById('userRole').textContent = '教員';
   liveCheck();
@@ -2084,23 +2069,23 @@ document.addEventListener('click', e => { const w = document.getElementById('svW
 // 左上のアプリ名＝ホーム（ログイン直後と同じ画面：教員＝この模試、学生＝学生カルテ）
 function goHome() { showPage(isTeacher ? 'exam' : 'karte'); }
 function showPage(id, btn) {
+  document.body.classList.toggle('g2', !isTeacher && gakOf(karteUid()) === '2年');   // 学生（学生の立場で見る時も）が2年生のときだけ
   window.scrollTo(0, 0);   // 画面を切り替えたら一番上から
-  document.body.classList.remove('adm-open');   // スマホ：選んだら「管理・その他」を閉じる
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const pg = document.getElementById('page-' + id);
   if (!pg) return;
   pg.classList.add('active');
-  document.body.classList.toggle('pg-v2', ['exam', 'roster', 'karte', 'drill', 'scope'].includes(id));
+  document.body.classList.toggle('pg-v2', ['exam', 'roster', 'karte', 'scope'].includes(id));
   // サイドバーの模試・学生の選択は旧画面だけで使う（新画面・管理では出さない＝どのボタンでもサイドバーの形を変えない）
   document.body.classList.add('pg-nosel');   // サイドバーの模試・学生の選択は使わない（旧画面用だった）
-  document.body.classList.toggle('pg-allpr', ['karte', 'drill'].includes(id));
-  const b = btn || document.querySelector('.nav-item[data-page="' + id + '"]');
-  if (b) b.classList.add('active');
+  document.body.classList.toggle('pg-allpr', id === 'karte');
+  document.querySelectorAll('.nav-item[data-page="' + id + '"]').forEach(n => n.classList.add('active'));
+  // スマホ：準備・管理から開いた画面でも、下のバーは「準備・管理」を選んだまま（もう一度押すと一覧へ戻る）
+  if (isTeacher && !['exam', 'roster', 'karte'].includes(id)) document.querySelector('.nav-item[data-page="prep"]')?.classList.add('active');
   if (id === 'exam') renderExamView();
   if (id === 'roster') renderRoster();
   if (id === 'karte') renderKarte();
-  if (id === 'drill') renderDrill();
   if (id === 'scope') renderScope();
   if (id === 'admin_teacher') renderAdminTeacherTable();
   if (id === 'data_edit') renderCatRef();
@@ -2135,20 +2120,6 @@ function formatDate(d) {
   try { const dt=new Date(d); if(!isNaN(dt)) return (dt.getMonth()+1)+'月'+dt.getDate()+'日'; } catch(e){}
   return d;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // ===== 問題データ取込 =====
 async function importQuestionJson() {
@@ -2250,18 +2221,6 @@ async function importBulkJson() {
   }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
 // ===== 模試マスタ管理 =====
 function renderAdminExamTable() {
   const tbody = document.getElementById('adminExamTable');
@@ -2272,7 +2231,7 @@ function renderAdminExamTable() {
     const no = e.thisYear ? yearNo(e.name) : null;
     return `<tr data-exam="${esc(e.name)}">
       <td style="text-align:center"><input type="checkbox" data-action="update-year" ${e.thisYear ? 'checked' : ''} title="今年度実施の模試"></td>
-      <td style="text-align:center"><input type="checkbox" data-action="update-calc" ${e.noCalc || !inYear.has(e.name) ? '' : 'checked'} ${inYear.has(e.name) ? '' : 'disabled'} title="${inYear.has(e.name) ? '外すと、推移・全部の模試の合計・前回比・復習の計算に入らない' : '今年度に入っていない模試は計算に入らない'}"></td>
+      <td style="text-align:center"><input type="checkbox" data-action="update-calc" ${e.noCalc || !inYear.has(e.name) ? '' : 'checked'} ${inYear.has(e.name) ? '' : 'disabled'} title="${inYear.has(e.name) ? '外すと、推移・全部の模試の合計・前回比の計算に入らない' : '今年度に入っていない模試は計算に入らない'}"></td>
       <td class="mn" style="white-space:nowrap">${no ? '第' + no + '回' : '<span style="color:var(--g3)">—</span>'}</td>
       <td style="font-weight:500">${esc(e.name)}</td>
       <td><input type="date" class="admin-input" style="width:140px;" value="${esc(toInputDate(e.date))}" data-action="update-date"></td>
@@ -2609,11 +2568,10 @@ function setupStudentPaste() {
   wrap.addEventListener('paste', _studentPasteHandler);
 }
 
-// ===== 節（国試の出題範囲）で見る：節別の弱点・復習リスト =====
+// ===== 節（国試の出題範囲）で見る：節別の弱点 =====
 // 節の名前と国試の問題は ref/（管理者が投入）、模試の各問の節は exams/<模試>/sections
 let refSections = null;   // { 'sid|章|節': {s:科目, c:章, t:節, g:分野, kq:'28-12,27-3,...'} }
 let refState    = 'loading';
-const kqCache   = {};     // { '28-12': {q,a,r,n} }
 
 async function loadRef() {
   try {
@@ -2723,42 +2681,6 @@ function noSectionsMsg(scope) {
   return '';
 }
 
-
-
-
-
-
-
-function mockQHtml(exam, q) {
-  const qq = allData[exam]?.master?.questions?.[q];
-  if (!qq?.question) return '<div class="rv-text rv-none">（問題文が登録されていません）</div>';
-  let h = `<div class="rv-text">${esc(qq.question)}</div>`;
-  const opts = Object.entries(qq.options || {}).filter(([, v]) => v != null)
-    .sort((a, b) => a[0].localeCompare(b[0], 'ja', { numeric: true }));
-  if (opts.length) h += `<div class="rv-opts">${opts.map(([k, v]) => `<div>${esc(k)}. ${esc(String(v))}</div>`).join('')}</div>`;
-  const ch = Array.isArray(qq.choices) ? qq.choices.filter(x => x != null) : Object.values(qq.choices || {});
-  if (ch.length) h += `<div class="rv-opts rv-choices">${ch.map(c => `<div>${esc(String(c))}</div>`).join('')}</div>`;
-  return h;
-}
-function kqLabel(id) {
-  const [y, no] = id.split('-');
-  return `国試 第${y}回 ${Number(no) <= 100 ? '午前' : '午後'} 問${Number(no) <= 100 ? no : no - 100}`;
-}
-function mockQLabel(exam, q) {
-  return `${exam}　${q <= 100 ? '午前' : '午後'} 問${q <= 100 ? q : q - 100}`;
-}
-
-async function loadKq(ids) {
-  if (refState !== 'ok') return;
-  const need = [...new Set(ids)].filter(i => !(i in kqCache));
-  await Promise.all(need.map(i => db.ref('ref/kq/' + i).once('value')
-    .then(s => { kqCache[i] = s.val(); })
-    .catch(() => { kqCache[i] = null; })));
-}
-
-
-
-
 // 縦向き印刷
 function withPortraitPrint(fn, margin = '12mm 14mm') {
   const st = document.createElement('style');
@@ -2784,22 +2706,15 @@ function printCurrentPage() {
   } else if (id === 'page-karte') karteAsExam(() => withPortraitPrint(() => window.print(), '6mm 8mm'));   // 出題マップを1枚に収めるため余白を狭く（smFitPrint の PRINT_W/H と揃える）
   else if (id === 'page-roster') withPortraitPrint(() => window.print(), '6mm 8mm');
   else if (id === 'page-scope') scPrint();
-  else if (id === 'page-drill') withPortraitPrint(() => window.print());
   else window.print();
 }
-
-
 
 // ===== 全学生印刷 =====
 function printAllStudents(){
   const activePage = document.querySelector('.page.active')?.id;
   if (activePage === 'page-karte' || activePage === 'page-roster') { printAllKarte(); return; }
-  if (activePage === 'page-drill') { printAllDrill(); return; }
   if (activePage === 'page-exam') { printCurrentPage(); return; }
 }
-
-
-
 
 // ==========================================
 // データ編集グリッド
@@ -3327,8 +3242,6 @@ async function saveGridData() {
   }
 }
 
-
-
 // ===== ローディング =====
 function showLoading(t){document.getElementById('loadingText').textContent=t||'処理中...';document.getElementById('loading').classList.add('show');}
 function hideLoading(){document.getElementById('loading').classList.remove('show');}
@@ -3427,7 +3340,6 @@ function bandLegend() {
   return '<div class="band-lg"><span class="b5">130〜 余裕あり</span><span class="b4">120〜129 到達</span><span class="b3">110〜119 あと10点</span><span class="b2">100〜109 あと20点</span><span class="b1">90〜99 あと30点</span><span class="b0">〜89 30点以上足りない</span></div>';
 }
 let karteScope   = 'exam';   // 節の範囲 'exam' | 'all'
-let karteKqN     = 0;        // 節ごとに出す国試の類題（復習リストをカルテから外したので読まない）
 let karteShowAll = false;    // 優先節 上位10 ／ すべて
 let karteSeq     = 0;
 let roSortBy     = { exam: { k: 'num', d: 1 }, trend: { k: 'num', d: 1 } };  // 初期は学生番号順  // 学生一覧の並び（見出しクリック）。d: 1=昇順 -1=降順
@@ -3447,11 +3359,8 @@ async function loadNat() {
   catch (e) { natData = {}; natState = 'denied'; }
 }
 function syncNatBtn() {
-  const b = document.getElementById('natBtn'), w = document.getElementById('natSw');
-  if (!b || !w) return;
-  b.classList.toggle('on', natOn);
-  const [lg, sm] = !natOn ? ['表示しない', 'オフ'] : natState === 'loading' ? ['読み込み中', '…'] : natState === 'ok' ? ['表示する', 'オン'] : natState === 'denied' ? ['読めません', '×'] : ['データなし', 'なし'];
-  w.innerHTML = `<span class="t-lg">${lg}</span><span class="t-sm">${sm}</span>`;   // スマホは短い方
+  const t = !natOn ? 'オフ' : natState === 'loading' ? '読み込み中' : natState === 'ok' ? 'オン' : natState === 'denied' ? '読めません' : 'データなし';
+  document.querySelectorAll('.nat-tg').forEach(b => { b.classList.toggle('on', natOn); b.querySelector('.nat-sw').textContent = t; });   // 左メニューと、スマホの「クラスの結果」の2か所
 }
 async function setNat(on) {
   natOn = !!on;
@@ -3511,7 +3420,7 @@ function buildExamSel() {
   if (!list.some(e => e.name === currentExam)) currentExam = (list.find(e => nResp(e.name)) || list[0])?.name || '';
   sel.value = currentExam;
 }
-// 計算に入れる模試＝今年度の模試から「計算に入れる」のチェックを外した回（noCalc）を除いた物。推移・通算・前回比・復習はこれで出す。外した回も「この模試」では見られる
+// 計算に入れる模試＝今年度の模試から「計算に入れる」のチェックを外した回（noCalc）を除いた物。推移・通算・前回比はこれで出す。外した回も「この模試」では見られる
 function calcExams() { return yearExams().filter(e => !e.noCalc); }
 function yearTakenBy(uid) { return yearExams().filter(e => examTotal(e.name, uid)); }   // 外した回も含む（一覧に薄く出す用）
 function seriesOf(ex) {   // 前回・推移に使う並び（見ている模試そのものは外した回でも入れる）
@@ -3561,8 +3470,8 @@ function computeStats(exam, list) {
   return { n: k, partial, totals, avg, med, q, opt };
 }
 function statsSig(s) {
-  const q = s.q || {};
-  return [s.n || 0, s.partial || 0, asArr(s.totals).join(','),
+  const q = s.q || {}, g = s.g || {};
+  return Object.keys(g).sort().map(k => k + '=' + statsSig(g[k]) + ';').join('') + [s.n || 0, s.partial || 0, asArr(s.totals).join(','),
     Object.keys(q).sort().map(k => k + ':' + q[k].c + '/' + q[k].t).join(',')].join('|');
 }
 // 教員が開いたときだけ：変わった模試の集計を書く（学生の回答・学生リストには触らない）
@@ -3575,24 +3484,31 @@ async function publishStats() {
     const s = computeStats(e.name, list);
     if (!s.n && !s.partial && !m.stats) continue;
     // 5人未満は人数だけ（2〜3人の回は平均や問ごとの正答率から他の学生の点が割り出せる）
-    const out = s.n >= 5 ? { n: s.n, partial: s.partial, totals: s.totals, avg: s.avg, med: s.med, q: s.q, updatedAt: Date.now() }
-                         : { n: s.n, partial: s.partial, updatedAt: Date.now() };
+    // クラス＝同じ学年（12-25運営者）。学年ごとに g へ置く。全学年を合わせた数字は置かない（引き算で少ない方の学年の点が割り出せるため）
+    const pack = x => x.n >= 5 ? { n: x.n, partial: x.partial, totals: x.totals, avg: x.avg, med: x.med, q: x.q } : { n: x.n, partial: x.partial };
+    const out = { n: s.n, partial: s.partial, g: {}, updatedAt: Date.now() };
+    [...new Set(list.map(x => x.gakunen).filter(Boolean))].forEach(gk => {
+      const x = computeStats(e.name, list.filter(y => y.gakunen === gk));
+      if (x.n || x.partial) out.g[gk] = pack(x);
+    });
     if (m.stats && statsSig(m.stats) === statsSig(out)) continue;
     try { await db.ref('exams/' + e.name + '/stats').set(out); m.stats = out; }
     catch (err) { console.warn('stats の保存に失敗', e.name, err); }
   }
 }
-// クラスの数字：教員はその場で（学年フィルター内）、学生は置いてある集計を読む
-function ctx(exam) {
+// クラスの数字：教員はその場で（学年フィルター内）、学生は置いてある集計を読む。uid を渡すと、その学生と同じ学年だけ
+function gakOf(uid) { return students.find(s => s.uid === uid)?.gakunen || ''; }
+function ctx(exam, uid) {
   if (!exam) return null;
-  // 学生の画面・学生に渡す紙（カルテ・復習）は、5人未満の回のクラスの数字を出さない
-  const hand = !isTeacher || ['page-karte', 'page-drill'].some(id => document.getElementById(id)?.classList.contains('active'));
-  const key = exam + (hand ? '|h' : '');
+  const gk = uid ? gakOf(uid) : '';
+  // 学生の画面・学生に渡す紙（カルテ）は、5人未満の回のクラスの数字を出さない
+  const hand = !isTeacher || !!document.getElementById('page-karte')?.classList.contains('active');
+  const key = exam + (hand ? '|h' : '') + (uid ? '|' + gk : '');
   if (key in ctxMemo) return ctxMemo[key];
   let v = null;
-  if (isTeacher) v = computeStats(exam, getActiveStudents());
+  if (isTeacher) v = computeStats(exam, uid ? students.filter(s => s.active !== false && s.gakunen === gk && gk) : getActiveStudents());
   else {
-    const s = allData[exam]?.master?.stats;
+    const s0 = allData[exam]?.master?.stats, s = s0?.g ? s0.g[gk] : s0;   // g が無い＝学年で分ける前の古い集計
     if (s) v = { n: s.n || 0, partial: s.partial || 0, totals: asArr(s.totals).map(Number).sort((a, b) => a - b),
                  avg: s.avg ?? null, med: s.med ?? null, q: s.q || {}, opt: null };
   }
@@ -3877,7 +3793,7 @@ function renderExamView() {
 // クラス平均より何問多く落としたか＝(クラス正答率−本人正答率)×問題数。小さい分野の0%に引っぱられない
 // 苦手分野：クラスより多く落とした分野を大きい順に最大 n 個
 function weakCats(ex, uid, n = 3) {
-  const cs = studentCatStats(ex, uid), cc = classCatStats(ex, ctx(ex));
+  const cs = studentCatStats(ex, uid), cc = classCatStats(ex, ctx(ex, uid));
   const out = [];
   Object.entries(cs).forEach(([c, v]) => {
     const k = cc[c]; if (!k || !k.t) return;
@@ -3981,7 +3897,6 @@ function karteGapHtml(uid, me) {
   return h + `<ul class="ka-gap-l"><li>優先度の高い3節を取り切ると <b>+${top3}</b>点</li>` +
     (acc >= gap ? `<li>優先度の上位 <b>${k}</b>節を取り切れば届く</li>` : `<li>節の付いた問題を全部取り切っても <b>+${acc}</b>点</li>`) + '</ul>';
 }
-function karteReviewIds(rows) { return karteKqN ? rows.flatMap(r => r.kq.slice(0, karteKqN)) : []; }
 function natKaParts(ex, me) {
   const d = natOf(ex); if (!d || d.mean == null) return '';
   const top = me.full ? natTop(ex, me.total) : null;
@@ -3989,7 +3904,7 @@ function natKaParts(ex, me) {
 }
 function karteHtml(uid, rows, showAll) {
   if (karteScope === 'all') return karteAllHtml(uid, rows, showAll);
-  const ex = currentExam, me = examTotal(ex, uid), st = ctx(ex);
+  const ex = currentExam, me = examTotal(ex, uid), st = ctx(ex, uid);
   let h = `<div class="kp1"><section class="ka-top"><div class="ka-score"><div class="v2-lab">${esc(shortExam(ex))} の合計</div>` +
     (me ? `<div class="big">${me.total}<small>/ 200</small></div><div class="ka-parts"><span>午前<b>${me.am ?? '—'}</b></span><span>午後<b>${me.pm ?? '—'}</b></span>${st?.avg != null ? `<span>クラス平均<b>${st.avg}</b></span>` : ''}${natKaParts(ex, me)}</div>${me.full ? '' : '<div class="ka-warn">片方の時限が未提出です</div>'}`
         : '<div class="big muted">—</div><div class="ka-parts">この模試は未受験</div>') +
@@ -4002,7 +3917,7 @@ function karteHtml(uid, rows, showAll) {
     else {
       const mine = me?.full ? me.total : null;
       const rank = mine != null ? st.totals.filter(t => t > mine).length + 1 : null;
-      h += `<span class="v2-note">${rank ? `${st.n}人中 <b class="mn">${rank}</b>位　·　` : ''}平均 <span class="mn">${st.avg}</span>　·　中央値 <span class="mn">${st.med}</span></span></div>` +
+      h += `<span class="v2-note">${esc(gakOf(uid))}${rank ? ` ${st.n}人中 <b class="mn">${rank}</b>位　·　` : ''}平均 <span class="mn">${st.avg}</span>　·　中央値 <span class="mn">${st.med}</span></span></div>` +
         `<div class="trend-scroll">${examStripSvg(st.totals, st.avg, null, mine != null ? { t: mine, uid, pt: prevTotal(ex, uid), nm: isTeacher ? String(getActiveStudents().find(s => s.uid === uid)?.name || '').trim().split(/[\s　]+/)[0] || '本人' : null } : null, { W: 720 })}</div>` +
         `<div class="v2-cap">${isTeacher ? '点1つが1人（他の学生の名前は出さない）' : '点1つが1人（名前は出さない）'}。薄い線＝前回の点から（緑↑・赤↓）　▲＝クラス平均　赤線＝120点</div></section>`;
     }
@@ -4024,7 +3939,7 @@ function karteHtml(uid, rows, showAll) {
 function karteCatHtml(exs, uid, own, note) {
   if (!Object.keys(own).length) return '';
   const cc = {};
-  exs.forEach(ex => Object.entries(classCatStats(ex, ctx(ex))).forEach(([c, v]) => { const o = cc[c] || (cc[c] = { c: 0, t: 0 }); o.c += v.c; o.t += v.t; }));
+  exs.forEach(ex => Object.entries(classCatStats(ex, ctx(ex, uid))).forEach(([c, v]) => { const o = cc[c] || (cc[c] = { c: 0, t: 0 }); o.c += v.c; o.t += v.t; }));
   const [a, b] = splitCats(Object.keys(own).filter(c => own[c].t));
   const row = c => {
     const p = Math.round(own[c].c / own[c].t * 100), cp = cc[c]?.t ? Math.round(cc[c].c / cc[c].t * 100) : null;
@@ -4071,7 +3986,7 @@ function catMoveHtml(own, cls, c) {
 }
 // 全部の模試：模試成績一覧（全部の模試の分野別の表と同じ形。セル＝本人の正答率＋クラスとの差）。exs は古い順
 function karteHistHtml(uid, exs) {
-  const own = exs.map(e => studentCatStats(e.name, uid)), cls = exs.map(e => classCatStats(e.name, ctx(e.name)));
+  const own = exs.map(e => studentCatStats(e.name, uid)), cls = exs.map(e => classCatStats(e.name, ctx(e.name, uid)));
   const add = (sum, o) => Object.entries(o).forEach(([c, v]) => { const x = sum[c] || (sum[c] = { c: 0, t: 0 }); x.c += v.c; x.t += v.t; });
   const sum = {}, csum = {};
   const on = exs.map(e => !e.noCalc), off = i => on[i] ? '' : ' hs-off';   // 計算から外した回は薄く出すだけ
@@ -4085,7 +4000,7 @@ function karteHistHtml(uid, exs) {
     return `<td class="r mn ${k}${my < 50 ? ' lo' : my >= 70 ? ' hi' : ''}"${n ? ` title="${n}問${cl != null ? `・クラス ${cl}%` : ''}"` : ''}>${my}%` +
       (d != null ? `<span class="hs-d${d <= -10 ? ' dn' : d >= 10 ? ' up' : ''}">${signed(d)}</span>` : '') + '</td>';
   };
-  const tot = exs.map(e => examTotal(e.name, uid)), avg = exs.map(e => ctx(e.name)?.avg ?? null);
+  const tot = exs.map(e => examTotal(e.name, uid)), avg = exs.map(e => ctx(e.name, uid)?.avg ?? null);
   // 模試は左から積む。最初から10回分の枠を取っておく（右は空いたまま）
   const SLOTS = Math.max(10, exs.length), empty = SLOTS - exs.length;
   const pad = cell => cell.repeat(empty);
@@ -4107,111 +4022,12 @@ function allMapHtml(exs) {
   const skip = exs.length - names.length;
   return h + refNotice() + `<div class="v2-note" style="margin-bottom:10px">今年度の模試 ${names.length}回で出た範囲を 科目 ▸ 章 ▸ 節 で。問題数は全部の模試の合計、バー＝クラス正答率（赤 50%未満）。${skip ? `節の紐づけがない ${skip}回は入っていません。` : ''}最初は章まで開いている（章を開くと節）</div>` + secMapHtml(names, null, null) + '</section>';
 }
-// ---------- 復習（優先して取り返す節の順に、落とした問題と国試の類題） ----------
-let drillScope = 'exam', drillKqN = 3, drillShowAll = false, drillSeq = 0, drillView = 'star';
-// 表示：star＝★の問題（クラスの多くが取れたのに落とした問題の一覧）／sec＝優先して取り返す節。印刷はいま出している方だけ
-function setDrillView(v)  { drillView = v; setSegActive('drViewBtns', v); renderDrill(); }
-function setDrillStar(v)  { karteStarTh = Number(v); renderDrill(); }
-function drillStarHtml(uid) {
-  const exs = drillScope === 'all' ? examsTakenBy(uid).map(e => e.name) : [currentExam];
-  const who = isTeacher ? '本人' : 'あなた', items = [];
-  exs.forEach(ex => {
-    const m = allData[ex]?.master, r = allData[ex]?.responses?.[uid], st = ctx(ex);
-    if (!m?.answers || !r) return;
-    for (let n = 1; n <= 200; n++) {
-      const part = n <= 100 ? 'AM' : 'PM';
-      if (r[part]?.status !== 'submitted') continue;
-      const c = String(m.answers[n] || ''), my = String(r[part].answers?.[n] ?? ''), cr = qRate(st, n);
-      if (!ansScorable(c) || ansIsCorrect(c, my) || cr == null || cr * 100 < karteStarTh) continue;
-      items.push({ ex, n, c, my, cr });
-    }
-  });
-  const head = `<section class="v2-block ka-review dr-star"><div class="v2-h"><h2><span class="star">★</span> の問題</h2><span class="v2-note">クラスの${karteStarTh}%以上が正解したのに落とした <b class="mn">${items.length}</b>問　·　クラス正答率の高い順</span></div>`;
-  if (!items.length) return head + `<div class="v2-empty">★の問題はありません（または回答がありません）。</div></section>`;
-  items.sort((a, b) => b.cr - a.cr || (a.ex < b.ex ? -1 : a.ex > b.ex ? 1 : 0) || a.n - b.n);
-  return head + items.map((o, i) => { const key = secKeyOf(o.ex, o.n);
-    return `<div class="rv-item"><div class="rv-src"><span class="rv-no">${String(i + 1).padStart(2, '0')}</span><span class="star">★</span>${esc(drillScope === 'all' ? mockQLabel(shortExam(o.ex), o.n) : mockQLabel('', o.n).trim())}<span class="rv-rate">クラス正答率 ${Math.round(o.cr * 100)}%</span></div>` +
-      (key ? `<div class="dr-sec">${secPathHtml(key)}</div>` : catOf(o.ex, o.n) ? `<div class="dr-sec">${esc(catOf(o.ex, o.n))}</div>` : '') +
-      mockQHtml(o.ex, o.n) +
-      `<div class="rv-ans"><span>${who}の解答 <b class="rv-my">${esc(o.my === '' ? '無回答' : o.my)}</b></span><span>正答 <b>${esc(o.c)}</b></span></div></div>`; }).join('') +
-    '<div class="rv-foot">★はみんなが取れている問題＝本番で差がつく。まずここから。</div></section>';
-}
-function setDrillScope(v) { drillScope = v; setSegActive('drScopeBtns', v); renderDrill(); }
-function setDrillKq(v)    { drillKqN = Number(v); setSegActive('drKqBtns', v); renderDrill(); }
-function drillKqIds(rows) { return drillKqN ? rows.flatMap(r => r.kq.slice(0, drillKqN)) : []; }
-function drillHtml(uid, rows, showAll) {
-  if (drillView === 'star') return drillStarHtml(uid);
-  const ns = noSectionsMsg(drillScope);
-  if (ns) return ns;
-  if (!rows.length) return '<div class="v2-empty">落とした問題はありません（または回答がありません）。</div>';
-  const shown = showAll ? rows : rows.slice(0, 10);
-  const kqHtml = id => { const k = kqCache[id];
-    if (!k) return `<div class="rv-item rv-kq"><div class="rv-src">${esc(kqLabel(id))}</div><div class="rv-text rv-none">（読み込めませんでした）</div></div>`;
-    return `<div class="rv-item rv-kq"><div class="rv-src">${esc(kqLabel(id))}${k.r != null ? `<span class="rv-rate">参考正答率 ${k.r}%</span>` : ''}</div><div class="rv-text">${esc(k.q)}</div><div class="rv-ans"><span>正答 <b>${esc(k.a)}</b></span></div></div>`; };
-  const nMiss = shown.reduce((a, r) => a + r.miss.length, 0);
-  return refNotice() + `<section class="v2-block ka-review"><div class="v2-h"><h2>優先して取り返す節の順</h2><span class="v2-note">落とした ${nMiss}問 ／ ${shown.length}節　<span class="star">★</span>＝クラスの${karteStarTh}%以上が正解した問題</span></div>` +
-    shown.map((g, gi) => `<section class="rv-sec"><div class="rv-sec-hd"><span class="rv-no">${String(gi + 1).padStart(2, '0')}</span>
-        <div class="rv-sec-name">${g.info.g ? `<div class="rv-sec-g">${esc(g.info.g)}</div>` : ''}<div>${secPathHtml(g.k)}</div></div>
-        <div class="rv-sec-meta">この節 ${g.ok}/${g.n} 正解<br>国試の出題 ${g.kq.length}問</div></div>
-      <div class="rv-h">落とした模試の問題</div>
-      ${g.miss.map(m => { const cr = qRate(ctx(m.exam), m.q);
-        return `<div class="rv-item"><div class="rv-src">${cr != null && cr * 100 >= karteStarTh ? '<span class="star">★</span>' : ''}${esc(mockQLabel(m.exam, m.q))}${cr != null ? `<span class="rv-rate">クラス正答率 ${Math.round(cr * 100)}%</span>` : ''}</div>
-        ${mockQHtml(m.exam, m.q)}
-        <div class="rv-ans"><span>${isTeacher ? '本人' : 'あなた'}の解答 <b class="rv-my">${esc(m.my === '' ? '無回答' : m.my)}</b></span><span>正答 <b>${esc(m.correct)}</b></span></div></div>`; }).join('')}
-      ${drillKqN && g.kq.length ? '<div class="rv-h">国試で同じ節から出た問題（新しい順）</div>' + g.kq.slice(0, drillKqN).map(kqHtml).join('') : ''}
-    </section>`).join('') +
-    (drillKqN && refState === 'ok' ? '<div class="rv-foot">参考正答率＝オンライン演習で初めて解いたときの正答率（30人以上が解いた問題のみ）。</div>' : '') + '</section>' +
-    (rows.length > 10 ? `<div style="margin-top:10px"><button class="linkbtn" onclick="drillShowAll=!drillShowAll;renderDrill()">${showAll ? '上位10節だけにする' : `すべて表示（${rows.length}節）`}</button></div>` : '');
-}
-async function renderDrill() {
-  const box = document.getElementById('drBody');
-  if (!box) return;
-  const seq = ++drillSeq;
-  ctxMemo = {};
-  const uid = karteUid();
-  fillStuSel('drStuSel'); fillExamSel('drExamSel');
-  document.getElementById('drExamLbl').style.display = drillScope === 'all' ? 'none' : '';
-  document.getElementById('drKqLbl').style.display = drillView === 'star' ? 'none' : '';
-  document.getElementById('drStarLbl').style.display = drillView === 'star' ? '' : 'none';
-  setSegActive('drStarBtns', karteStarTh);
-  document.getElementById('drKicker').textContent = drillView === 'star' ? '復習　★の問題' : '復習　優先する節';
-  document.getElementById('drTitle').textContent = isTeacher ? (studentLabel(uid) || '学生を選んでください') : 'あなたの復習';
-  document.getElementById('drSub').textContent = drillScope === 'all' ? `全部の模試　·　受けた模試 ${uid ? examsTakenBy(uid).length : 0}回` : shortExam(currentExam);
-  if (!uid) { box.innerHTML = '<div class="v2-empty">上の欄で学生を選んでください。</div>'; return; }
-  const rows = karteRows(uid, drillScope);
-  const ids = drillView === 'star' ? [] : drillKqIds(drillShowAll ? rows : rows.slice(0, 10));
-  if (refState === 'ok' && ids.some(i => !(i in kqCache))) box.innerHTML = '<div class="v2-empty">国試の問題を読み込み中...</div>';
-  await loadKq(ids);
-  if (seq !== drillSeq) return;
-  box.innerHTML = drillHtml(uid, rows, drillShowAll);
-}
-async function printAllDrill() {
-  document.querySelectorAll('.student-print-page').forEach(el => el.remove());
-  const container = document.querySelector('.main');
-  const list = getActiveStudents().filter(s => examsTakenBy(s.uid).length || (drillScope !== 'all' && examTotal(currentExam, s.uid)));
-  if (!list.length) { alert('印刷できる学生がいません'); return; }
-  showLoading('全学生の復習を作成中...');
-  ctxMemo = {};
-  const per = list.map(s => ({ s, rows: karteRows(s.uid, drillScope) }));
-  if (drillView !== 'star') await loadKq(per.flatMap(x => drillKqIds(x.rows.slice(0, 10))));
-  hideLoading();
-  per.forEach(({ s, rows }) => {
-    const page = document.createElement('div');
-    page.className = 'student-print-page';
-    page.style.display = 'none';
-    page.innerHTML = `<header class="v2-head"><div><div class="v2-kicker">${drillView === 'star' ? '復習　★の問題' : '復習　優先する節'}</div><h1 class="v2-title">${esc(s.name || s.email)}</h1><div class="v2-sub">${esc(drillScope === 'all' ? '全部の模試' : shortExam(currentExam))}</div></div></header>` + drillHtml(s.uid, rows, false);
-    container.appendChild(page);
-  });
-  document.body.classList.add('print-all-students');
-  withPortraitPrint(() => window.print());
-  setTimeout(() => { document.body.classList.remove('print-all-students'); document.querySelectorAll('.student-print-page').forEach(el => el.remove()); }, 1000);
-}
 // これまでの模試（推移）
 function karteTrendHtml(uid, noTable) {
   let h = '';
   const taken = examsTakenBy(uid).slice().reverse();
   if (taken.length) {
-    const pts = taken.map(e => ({ label: shortExam(e.name), date: e.date, t: examTotal(e.name, uid), avg: ctx(e.name)?.avg ?? null }));
+    const pts = taken.map(e => ({ label: shortExam(e.name), date: e.date, t: examTotal(e.name, uid), avg: ctx(e.name, uid)?.avg ?? null }));
     h += `<section class="v2-block"><div class="v2-h"><h2>これまでの模試</h2><span class="v2-note">${taken.length}回</span></div>` +
       // 1回だけでも出す（左から積む。模試成績一覧と同じく10回分の枠）
       (pts.length ? '<div class="trend-scroll">' + trendSvg(pts.map(p => ({ label: p.label, me: p.t.total, avg: p.avg })), 10) + '</div><div class="legend"><span><i></i>本人</span><span><i class="avg"></i>クラス平均</span><span><i class="pl"></i>120点</span></div>' : '') +
@@ -4248,7 +4064,7 @@ async function renderKarte() {
   const seq = ++karteSeq;
   ctxMemo = {};
   const uid = karteUid();
-  document.getElementById('kaKicker').textContent = isTeacher ? '学生カルテ' : 'わたしのカルテ';
+  document.getElementById('kaKicker').textContent = isTeacher ? '学生カルテ' : '成績';
   document.getElementById('kaTitle').textContent = isTeacher ? (studentLabel(uid) || '学生を選んでください') : 'あなたの成績';
   fillStuSel('kaStuSel'); fillExamSel('kaExamSel');
   document.getElementById('kaExamLbl').style.display = karteScope === 'all' ? 'none' : '';
@@ -4271,7 +4087,6 @@ async function printAllKarte0() {
   showLoading('全学生のカルテを作成中...');
   ctxMemo = {};
   const per = list.map(s => ({ s, rows: karteRows(s.uid, karteScope) }));
-  await loadKq(per.flatMap(x => karteReviewIds(x.rows.slice(0, 10))));
   hideLoading();
   per.forEach(({ s, rows }) => {
     const page = document.createElement('div');
@@ -4569,6 +4384,7 @@ function kpUnsplit() {
 window.addEventListener('afterprint', kpUnsplit);
 function smFitPrint() {
   kpUnsplit();
+  smPrintOpen();
   const secs = [...document.querySelectorAll('.sm-fit, .kp1, .ka-histp')];
   if (!secs.length) return;
   // 測る間はスマホ幅のCSS（screen and max-width）を止め、印刷で効く (max-width:900px) は効かせる＝スマホで開いても印刷と同じ形で測る
@@ -4626,14 +4442,24 @@ function smOpen(btn, lv) {
   if (!sm) return;
   [['details.sm-s', 1], ['details.sm-c', 2], ['details.sm-x', 3]].forEach(([q, n]) => sm.querySelectorAll(q).forEach(d => { d.open = lv >= n; }));
   btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+  sm.dataset.lv = lv;   // 自分で選んだ印＝印刷もその段のまま
 }
+// 印刷：開き方を一度も触っていない出題マップは、章まで開いて刷り、刷り終わったら戻す
+function smPrintOpen() {
+  document.querySelectorAll('.sm-cols').forEach(b => {
+    if (b.dataset.lv || b.querySelector('details[open]')) return;
+    b.querySelectorAll('details.sm-s').forEach(d => { d.open = true; d.dataset.pr = '1'; });
+    smBalance(b);
+  });
+}
+window.addEventListener('afterprint', () => document.querySelectorAll('details.sm-s[data-pr]').forEach(d => { d.open = false; delete d.dataset.pr; }));
 // 出題マップ（科目 ▸ 章 ▸ 節）。クラス正答率は stats から。uid があれば本人の正誤も並べる
 // ex に模試名の配列を渡すと全部の模試（その模試を全部足す。クラス正答率も各模試のクラスを足す）
 function secMapHtml(exArg, st0, uid) {
   const multi = Array.isArray(exArg), ex = multi ? exArg[0] : exArg, who = isTeacher ? '本人' : 'あなた';
   const subs = new Map(); let none = 0;
   for (const exN of multi ? exArg : [exArg]) {
-  const m = allData[exN]?.master || {}, r = uid ? allData[exN]?.responses?.[uid] : null, st = multi ? ctx(exN) : st0;
+  const m = allData[exN]?.master || {}, r = uid ? allData[exN]?.responses?.[uid] : null, st = multi ? ctx(exN, uid) : st0;
   for (let n = 1; n <= 200; n++) {
     const c = String(m.answers?.[n] || '');
     if (!ansScorable(c)) continue;
@@ -4674,9 +4500,8 @@ function secMapHtml(exArg, st0, uid) {
   const starOf = qs => { const k = qs.filter(o => o.star).length; return k ? `<b class="sm-star" title="★ ${k}問（${isTeacher ? '本人' : 'あなた'}が落としたが、クラスの${karteStarTh}%以上が取れている）">★${k > 1 ? k : ''}</b>` : ''; };
   const kqSum = C => [...C.sec.values()].reduce((a, x) => a + x.kq, 0);
   const byNum = (x, y) => Number(x) - Number(y) || String(x).localeCompare(String(y));
-  // スマホは科目だけで始める（章まで開くと縦に数万pxになる）
-  const mob = matchMedia('screen and (max-width:760px)').matches;
-  const tools = `<div class="sm-tools">まとめて表示<button onclick="smOpen(this,0)" title="科目だけを並べる"${mob ? ' class="on"' : ''}>科目</button><button onclick="smOpen(this,1)" title="全科目を開いて章まで並べる"${mob ? '' : ' class="on"'}>章</button><button onclick="smOpen(this,2)" title="全部の章を開いて節まで並べる">節</button></div>`;
+  // 最初は科目だけ（12-25運営者）。印刷は今までどおり章まで＝smPrintOpen
+  const tools = `<div class="sm-tools">まとめて表示<button onclick="smOpen(this,0)" title="科目だけを並べる" class="on">科目</button><button onclick="smOpen(this,1)" title="全科目を開いて章まで並べる">章</button><button onclick="smOpen(this,2)" title="全部の章を開いて節まで並べる">節</button></div>`;
   const hdIn = (g, lb) => `<div class="cat-g${kgCls(g)}">${lb || g}</div><div class="sm-hd"><span>科目 ▸ 章 ▸ 節</span><span class="r">${multi ? '全部' : 'この模試'}</span>${uid ? `<span class="r">${who}</span>` : ''}<span>${uid ? `<i class="sm-who">${who}の</i>正答率<b class="sm-cls-lg"></b>クラス` : 'クラス正答率'}</span><span class="r">国試</span></div>`;
   const gi = g => g === '基礎' ? 0 : 1;
   const hd = g => `<div class="sm${uid ? ' sm-u' : ''}"><div class="sm-gh" data-g="${gi(g)}">${hdIn(g)}</div>`;
@@ -4690,7 +4515,7 @@ function secMapHtml(exArg, st0, uid) {
     h = '';
     const as = agg(allQs(S)), chs = [...S.ch.values()], nHit = chs.filter(C => allQs(C).length).length;
     const skq = chs.reduce((a, C) => a + kqSum(C), 0);
-    h += `<details class="sm-s${as.q ? '' : ' sm-none'}" data-g="${col}"${mob ? '' : ' open'}><summary class="sm-row lv1">${row(1, `${starOf(allQs(S))}${esc(S.name)} <span class="muted">${nHit} / ${S.ch.size}章</span>`, as, skq ? skq + '問' : '')}</summary>`;
+    h += `<details class="sm-s${as.q ? '' : ' sm-none'}" data-g="${col}"><summary class="sm-row lv1">${row(1, `${starOf(allQs(S))}${esc(S.name)} <span class="muted">${nHit} / ${S.ch.size}章</span>`, as, skq ? skq + '問' : '')}</summary>`;
     [...S.ch.entries()].sort((a, b) => byNum(a[0], b[0])).forEach(([cn, C]) => {
       const ac = agg(allQs(C)), kq = kqSum(C);
       h += `<details class="sm-c${ac.q ? '' : ' sm-none'}"><summary class="sm-row lv2">${row(2, starOf(allQs(C)) + esc(C.name), ac, kq ? kq + '問' : '')}</summary>`;
@@ -4748,7 +4573,7 @@ function karteStarHtml(ex, uid, st) {
       `<div class="al-cols">${cols.map(a => `<div><div class="al-r al-hd"><span>問</span><span>正誤</span><span>${who}</span><span>正答</span></div>${a.join('')}</div>`).join('')}</div>`));
   });
   const qv = [['weak', '弱点'], ['list', '解答一覧']].map(([v, l]) => `<button type="button" data-v="${v}" class="${karteQView === v ? 'active' : ''}" onclick="setKarteQView('${v}')">${l}</button>`).join('');
-  let h = `<section class="v2-block ka-star${karteQView === 'list' ? ' is-list' : ''}"><div class="v2-h"><h2>問題ごとの正誤・弱点</h2><div class="v2-ctrl"><div class="seg ka-qv">${qv}</div><label class="ka-weak">★の基準 クラス正答率 ${segHtml([[60, '60%'], [70, '70%'], [80, '80%'], [90, '90%']], karteStarTh, 'setKarteStar')} 以上</label></div></div>` +
+  let h = `<section class="v2-block ka-star${karteQView === 'list' ? ' is-list' : ''}"><div class="v2-h"><h2>問題ごとの正誤・弱点</h2><div class="v2-ctrl"><div class="seg ka-qv">${qv}</div><label class="ka-weak"><span class="lb on">★の基準 クラス正答率</span> ${segHtml([[60, '60%'], [70, '70%'], [80, '80%'], [90, '90%']], karteStarTh, 'setKarteStar')} <span class="lb">以上</span></label></div></div>` +
     `<div class="ka-list">${lists.join('')}</div><div class="ka-weak"><div class="v2-note" style="margin-bottom:12px"><span class="star">★</span> クラスの${karteStarTh}%以上が正解したのに落とした <b class="mn">${stars.length}</b>問　·　× それ以外で落とした <b class="mn">${nx}</b>問</div>` + grids.join('');
   if (stars.length) {
     stars.sort((a, b) => b.cr - a.cr || a.n - b.n);
@@ -4806,7 +4631,6 @@ function renderV2() {
   if (a === 'page-exam') renderExamView();
   else if (a === 'page-roster') renderRoster();
   else if (a === 'page-karte') renderKarte();
-  else if (a === 'page-drill') renderDrill();
   else if (a === 'page-scope') renderScope();
 }
 
@@ -4872,6 +4696,7 @@ async function renderScope() {
 <script src="omr_layout.js"></script>
 <script src="omr_reader.js"></script>
 <script src="omr_ui.js"></script>
+<script src="omr_cam.js"></script>
 <script src="paper_admin.js"></script>
 </body>
 </html>

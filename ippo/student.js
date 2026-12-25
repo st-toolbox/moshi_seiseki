@@ -59,6 +59,8 @@ async function enter() {
   show('#scrMain');
   $('#who').textContent = (TEACHER ? '先生（見るだけ・記録は残りません）　' : '') + ME.email;
   $('#tab-home').innerHTML = '<p class="mut">読み込み中…</p>';
+  // 模試結果分析アプリへの行き来は2年生だけ（12-25運営者）。先生の画面には出さない
+  if (!TEACHER) get('students/' + UID + '/gakunen').then(g => { $('#toMoshi').hidden = g !== '2年'; }).catch(() => {});
   try {
     const [idx, cfg, as, lg] = await Promise.all([get('ippo/index'), get('ippo/config').catch(() => null), get('ippo/assign/' + UID).catch(() => null), get('ippo/log/' + UID).catch(() => null)]);
     INDEX = typeof idx === 'string' ? JSON.parse(idx) : idx;

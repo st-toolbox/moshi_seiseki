@@ -45,6 +45,9 @@ textarea{width:100%;min-height:80px}
 .facts .hot b{color:var(--ng)}
 .who{font-size:12px;color:var(--sub);white-space:nowrap}
 .who a{margin-left:8px}
+.who a.moshi{display:inline-block;margin-right:6px;padding:0 6px;line-height:40px;font-weight:600}
+.who a.moshi[hidden]{display:none}
+@media (max-width:820px){.who a.moshi{line-height:44px}}
 
 /* 左の目次と本体 */
 .work{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:0}

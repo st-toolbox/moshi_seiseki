@@ -805,5 +805,5 @@
     return tries.reduce((a, t) => ((t.stage || 0) > (a.stage || 0) ? t : a), tries[0]);
   }
 
-  g.OMR_READER = { read, decide, homography };
+  g.OMR_READER = { read, decide, homography, toGray, downscale, binarize, components, findCorners };
 })(typeof window !== 'undefined' ? window : globalThis);
