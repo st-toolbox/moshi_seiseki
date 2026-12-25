@@ -1015,6 +1015,16 @@ body:not(.pg-allpr) .pr-all{display:none!important;}
 .exq-no{font-size:12.5px;color:var(--g4);}
 .exq .exw-meta{grid-column:2 / 4;}
 .exq .exw-p{font-size:16px;}
+/* 解答一覧（弱点と切り替え）。印刷と印刷の測りではいつも弱点の側を出す */
+.ka-list{display:none;}
+@media screen{ body:not(.sm-measuring) .ka-star.is-list .ka-list{display:block;} body:not(.sm-measuring) .ka-star.is-list .ka-weak{display:none;} }
+.al-h{font-size:13px;font-weight:600;margin:4px 0 8px;} .al-h span{margin-left:12px;font-size:12px;font-weight:400;color:var(--g4);}
+.al-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;margin-bottom:22px;}
+.al-r{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr;align-items:center;text-align:center;height:27px;font-size:13px;border-bottom:1px solid var(--g2);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.al-r.al-hd{font-size:11px;color:var(--g4);border-bottom-color:var(--g3);}
+.al-r:nth-child(5n+1):not(.al-hd){border-bottom-color:var(--g3);}
+.al-r.ng{background:var(--ng-bg);} .al-r.ng .al-j,.al-r.ng .al-my{color:var(--ng);font-weight:600;}
+@media screen and (max-width:900px){ .al-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;} }
 .qg{display:grid;grid-template-columns:3.2em 1fr;gap:12px;align-items:start;margin-bottom:12px;}
 .qg-lab{font-size:11px;letter-spacing:.12em;color:var(--g4);font-weight:600;padding-top:6px;line-height:1.5;}
 .qg-grid{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));border-top:1px solid var(--g3);border-left:1px solid var(--g3);}
@@ -4320,6 +4330,15 @@ function exNatHtml(ex, st) {
   h += `<div class="nat-cats">${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([c, v]) => `<span>${esc(c)} <b class="mn">${v.length}</b></span>`).join('')}</div>`;
   return h + out.sort((a, b) => b.gap - a.gap || a.n - b.n).map(o => exQHtml(ex, o.n, o.r, st).replace(/(<span class="exw-p [^"]*">[^<]*)/, `$1<span class="nat-gap mn" title="全国正答率 − クラス正答率">全国より−${Math.round(o.gap)}</span>`)).join('');
 }
+// カルテ「問題ごとの正誤・弱点」の見せ方：weak＝マスと★の表／list＝解答一覧（200問）。印刷はいつも weak
+let karteQView = 'weak';
+function setKarteQView(v) {
+  karteQView = v;
+  document.querySelectorAll('#page-karte .ka-star').forEach(s => {
+    s.classList.toggle('is-list', v === 'list');
+    s.querySelectorAll('.ka-qv button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  });
+}
 function setKarteStar(v) { karteStarTh = Number(v); renderKarte(); }
 
 // 全模試の推移（旧：成績推移）
@@ -4684,11 +4703,11 @@ function karteStarHtml(ex, uid, st) {
   const m = allData[ex]?.master, r = allData[ex]?.responses?.[uid];
   if (!m?.answers || !r) return '';
   const who = isTeacher ? '本人' : 'あなた';
-  const grids = [], stars = [];
+  const grids = [], stars = [], lists = [];
   let nx = 0;
   ['AM', 'PM'].forEach(part => {
     const sub = r[part]?.status === 'submitted', a = r[part]?.answers || {}, st0 = part === 'AM' ? 1 : 101;
-    let cells = '';
+    let cells = '', rowsL = [], nOk = 0, nSc = 0;
     for (let n = st0; n < st0 + 100; n++) {
       const c = String(m.answers[n] || ''), sc = ansScorable(c), my = sub ? String(a[n] ?? '') : '';
       const ok = sc && sub && ansIsCorrect(c, my), cr = qRate(st, n);
@@ -4696,13 +4715,20 @@ function karteStarHtml(ex, uid, st) {
       const cls = !sub || !sc ? 'na' : ok ? 'ok' : star ? 'st' : 'x';
       if (cls === 'x') nx++;
       if (star) stars.push({ n, c, my, cr });
+      if (sc && sub) { nSc++; if (ok) nOk++; }
+      if (c) rowsL.push(`<div class="al-r${sc && !ok ? ' ng' : ''}"><span>${n <= 100 ? n : n - 100}</span><span class="al-j">${!sc ? '—' : ok ? '○' : '×'}</span><span class="al-my">${esc(my || '無回答')}</span><span>${esc(c)}</span></div>`);
       const nq = natQ(ex, n);
       cells += `<span class="qg-c ${cls}" title="問${n <= 100 ? n : n - 100}　正答 ${esc(c || '—')}　${who} ${esc(my || '無回答')}　クラス ${cr != null ? Math.round(cr * 100) + '%' : '—'}${nq != null ? `　全国 ${Math.round(nq)}%` : ''}"><i>${n <= 100 ? n : n - 100}</i><b>${cls === 'st' ? '★' : cls === 'x' ? '×' : ''}</b></span>`;
     }
     grids.push(`<div class="qg"><div class="qg-lab">${part === 'AM' ? '午前' : '午後'}${sub ? '' : '<br><span class="muted">未提出</span>'}</div><div class="qg-grid">${cells}</div></div>`);
+    // 解答一覧：25問ずつの4列（スマホは2列）。並びは 問・正誤・自分の解答・正答
+    const cols = [0, 25, 50, 75].map(i => rowsL.slice(i, i + 25)).filter(a => a.length);
+    lists.push(`<div class="al-h">${part === 'AM' ? '午前' : '午後'}${sub ? `<span>${nOk} / ${nSc}問 正解</span>` : ''}</div>` + (!sub ? '<div class="v2-empty">未提出</div>' :
+      `<div class="al-cols">${cols.map(a => `<div><div class="al-r al-hd"><span>問</span><span>正誤</span><span>${who}</span><span>正答</span></div>${a.join('')}</div>`).join('')}</div>`));
   });
-  let h = `<section class="v2-block ka-star"><div class="v2-h"><h2>問題ごとの正誤・弱点</h2><div class="v2-ctrl"><label>★の基準 クラス正答率 ${segHtml([[60, '60%'], [70, '70%'], [80, '80%'], [90, '90%']], karteStarTh, 'setKarteStar')} 以上</label></div></div>` +
-    `<div class="v2-note" style="margin-bottom:12px"><span class="star">★</span> クラスの${karteStarTh}%以上が正解したのに落とした <b class="mn">${stars.length}</b>問　·　× それ以外で落とした <b class="mn">${nx}</b>問</div>` + grids.join('');
+  const qv = [['weak', '弱点'], ['list', '解答一覧']].map(([v, l]) => `<button type="button" data-v="${v}" class="${karteQView === v ? 'active' : ''}" onclick="setKarteQView('${v}')">${l}</button>`).join('');
+  let h = `<section class="v2-block ka-star${karteQView === 'list' ? ' is-list' : ''}"><div class="v2-h"><h2>問題ごとの正誤・弱点</h2><div class="v2-ctrl"><div class="seg ka-qv">${qv}</div><label class="ka-weak">★の基準 クラス正答率 ${segHtml([[60, '60%'], [70, '70%'], [80, '80%'], [90, '90%']], karteStarTh, 'setKarteStar')} 以上</label></div></div>` +
+    `<div class="ka-list">${lists.join('')}</div><div class="ka-weak"><div class="v2-note" style="margin-bottom:12px"><span class="star">★</span> クラスの${karteStarTh}%以上が正解したのに落とした <b class="mn">${stars.length}</b>問　·　× それ以外で落とした <b class="mn">${nx}</b>問</div>` + grids.join('');
   if (stars.length) {
     stars.sort((a, b) => b.cr - a.cr || a.n - b.n);
     h += `<div class="tbl-wrap" style="margin-top:18px"><table class="v2-tbl"><thead><tr><th>問</th><th>科目 ▸ 章 ▸ 節</th><th class="r">正答</th><th class="r">${who}</th><th class="r">クラス<span class="st-long">正答率</span></th>${natOf(ex)?.q ? '<th class="r nat-t">全国<span class="st-long">正答率</span></th>' : ''}</tr></thead><tbody>` +
@@ -4713,7 +4739,7 @@ function karteStarHtml(ex, uid, st) {
           `<tr class="st-qd" hidden><td colspan="${nc}">${qDistHtml(ex, o.n, st, { my: o.my, bars: !!st?.opt && (st?.n || 0) >= 5 })}</td></tr>`; }).join('') +
       '</tbody></table></div><div class="v2-cap">★はみんなが取れている問題＝本番で差がつく。まずここから。行をタップすると問題が開きます。</div>';
   }
-  return h + '</section>';
+  return h + '</div></section>';
 }
 
 // 模試データ編集：使用可能な科目名（CATEGORY_ORDER）を国試の区分で束ね、節マスターのどの科目が入るかと登録済み模試での使用数を添える
